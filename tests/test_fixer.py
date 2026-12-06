@@ -56,6 +56,16 @@ def test_abbreviation_reintroduction_is_collapsed(tmp_path):
     assert "Later the ADS appears again here." in text
 
 
+def test_camelcase_reintroduction_is_collapsed_without_the_words_before_it(tmp_path):
+    body = ("Roads come from OpenStreetMap (OSM). The OSM labels are noisy.\n"
+            "Later we draw the roads from OpenStreetMap (OSM) again.")
+    root = build(tmp_path, body)
+    do_fix(root)
+    text = body_of(root)
+    assert text.count("OpenStreetMap (OSM)") == 1
+    assert "Later we draw the roads from OSM again." in text
+
+
 def test_prefixed_reference_becomes_autoref(tmp_path):
     root = build(tmp_path, "As shown in Figure~" + BS + "ref{fig:a}, it holds.")
     do_fix(root)

@@ -351,6 +351,18 @@ console.log("\nreal-paper false positives");
   check("domain jargon is still reported",
         (await fired(doc("The ADAS relies on the eHMI, and the TOR was issued."))).has("ABB004"));
 
+  // ABB004: the parts of a CamelCase word are initials too.
+  check("a CamelCase term introduces its abbreviation",
+        !(await fired(doc("Roads come from OpenStreetMap (OSM). OSM labels are noisy."))).has("ABB004"));
+  check("a CamelCase term among other words introduces its abbreviation",
+        !(await fired(doc("The pipeline runs on GitHub Actions (GHA). GHA is free for public projects."))).has("ABB004"));
+  check("initials that the parts do not spell are still reported",
+        (await fired(doc("Roads come from OpenStreetMap (MSO). MSO labels are noisy."))).has("ABB004"));
+  const camelRules = await fired(doc("OSM is used first. Roads come from OpenStreetMap (OSM).\n" +
+                                     "Later we draw them from OpenStreetMap (OSM) again."));
+  check("a CamelCase definition counts for ABB001 and ABB002",
+        camelRules.has("ABB001") && camelRules.has("ABB002"), [...camelRules].join(","));
+
   // A figure is a PDF too: it must not be mistaken for the compiled output.
   const withFigure = doc("\\section{A}\nText here in the section.");
   withFigure.set("figures/plot.pdf", enc.encode("%PDF-1.4\n" + "x".repeat(400)));
@@ -394,6 +406,13 @@ This is is repeated, with a space before , this comma, and 10-20 people.
         fixed.includes("Later the ADS appears again here."), fixed.split("\n")[3]);
   check("the first expansion is kept",
         (fixed.match(/Automated Driving System \(ADS\)/g) || []).length === 1);
+
+  // The same holds when the expansion is one CamelCase word.
+  const camel = await runChecks(load("\\documentclass{acmart}\n\\begin{document}\n" +
+    "Roads come from OpenStreetMap (OSM). The OSM labels are noisy.\n" +
+    "Later we draw the roads from OpenStreetMap (OSM) again.\n\\end{document}\n"), opts);
+  check("a CamelCase expansion is collapsed without the words before it",
+        (applyFixes(camel).files.get("main.tex") || "").includes("Later we draw the roads from OSM again."));
 
   // A lone surname is not a REF009 case, so the text must be untouched.
   check("a lone surname is left alone", fixed.includes(String.raw`Bazilinskyy~\cite{b}`));

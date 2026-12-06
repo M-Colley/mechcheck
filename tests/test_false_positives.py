@@ -8,6 +8,8 @@ carried an auto-fix, so its mistakes would have deleted words from the paper.
 
 from __future__ import annotations
 
+import pytest
+
 import mechcheck.rules  # noqa: F401
 from mechcheck.config import Config
 from mechcheck.runner import run
@@ -391,6 +393,51 @@ def test_the_technology_list_holds_only_matchable_entries():
     bad = [w for w in _TECHNOLOGY if not re.fullmatch(r"[A-Z]{2,9}", w)]
     assert not bad, bad
 
+
+# --------------------------------------------------------------------------- #
+# ABB004: the parts of a CamelCase word are initials too
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("body", [
+    "Roads come from OpenStreetMap (OSM). OSM labels are noisy.",
+    "The pipeline runs on GitHub Actions (GHA). GHA is free for public projects.",
+    "Training uses PyTorch Lightning (PTL). PTL writes the checkpoints.",
+    "The page calls XMLHttpRequest (XHR). XHR is asynchronous.",
+    # Plain words already worked and must keep working.
+    "We list Areas of interest (AOIs). Each AOI is processed on its own.",
+])
+def test_a_camelcase_term_introduces_its_abbreviation(tmp_path, body):
+    assert "ABB004" not in fired(check(build(tmp_path, body), only=["ABB004"]))
+
+
+def test_a_camelcase_definition_counts_for_the_other_abbreviation_rules(tmp_path):
+    # ABB001 and ABB002 read the same definitions as ABB004. A definition that
+    # is now recognised must also be reported when it comes late or is repeated,
+    # and the span the fix deletes must start at the term, not at the words
+    # before it.
+    body = ("OSM is used first. Roads come from OpenStreetMap (OSM).\n"
+            "Later we draw them from OpenStreetMap (OSM) again.")
+    result = check(build(tmp_path, body), only=["ABB001", "ABB002"])
+    assert fired(result) == {"ABB001", "ABB002"}
+    repeated = [f for f in result.findings if f.rule == "ABB001"]
+    assert [f.context for f in repeated] == ["OpenStreetMap (OSM)"]
+
+
+def test_initials_that_the_parts_do_not_spell_are_still_reported(tmp_path):
+    # O, S and M are all there, but not in the order MSO asks for.
+    body = "Roads come from OpenStreetMap (MSO). MSO labels are noisy."
+    reported = {f.data["acronym"] for f in check(build(tmp_path, body), only=["ABB004"]).findings}
+    assert reported == {"MSO"}
+
+
+def test_camelcase_words_give_one_initial_per_part():
+    from mechcheck.rules.abbrev import _initials
+    assert _initials("OpenStreetMap") == "OSM"
+    assert _initials("XMLHttpRequest") == "XHR"
+    assert _initials("Human-Machine Interface") == "HMI"
+    assert _initials("Automated Driving System") == "ADS"
+    # An acronym is one word, and so is its plural.
+    assert _initials("REST APIs") == "RA"
 
 
 # --------------------------------------------------------------------------- #
