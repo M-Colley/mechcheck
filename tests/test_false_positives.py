@@ -601,3 +601,39 @@ def test_log009_skips_acmart_no_description_when_acc001_enabled(tmp_path):
         encoding="utf-8",
     )
     assert "LOG009" not in fired(check(str(tmp_path), only=["ACC001", "LOG009"]))
+
+
+# --------------------------------------------------------------------------- #
+# ABB004: a non-ASCII letter belongs to its word
+# --------------------------------------------------------------------------- #
+# Python's \w matches every Unicode letter and JavaScript's matches ASCII only.
+# browser/test-engine.mjs asserts the same cases against the browser engine.
+
+def test_an_expansion_with_a_non_ascii_letter_introduces_its_abbreviation(tmp_path):
+    body = "We call it München Area (MA) here. MA is used again."
+    assert "ABB004" not in fired(check(build(tmp_path, body), only=["ABB004"]))
+
+
+def test_a_later_word_with_a_non_ascii_letter_introduces_its_abbreviation(tmp_path):
+    body = "The Display Größe Index (DGI) is new. The DGI rises."
+    assert "ABB004" not in fired(check(build(tmp_path, body), only=["ABB004"]))
+
+
+def test_an_all_caps_word_with_a_non_ascii_letter_is_not_an_abbreviation(tmp_path):
+    body = "Die GRÖSSE und die ÜBERSICHT der Anzeige werden gemessen."
+    assert "ABB004" not in fired(check(build(tmp_path, body), only=["ABB004"]))
+
+
+def test_an_acronym_that_starts_with_a_non_ascii_letter_is_not_split(tmp_path):
+    body = "Der Öffentliche Personennahverkehr (ÖPNV) wächst. ÖPNV hilft."
+    assert "ABB004" not in fired(check(build(tmp_path, body), only=["ABB004"]))
+
+
+def test_an_expansion_that_starts_with_a_non_ascii_letter_is_left_alone(tmp_path):
+    body = "The Équipe Nationale (ÉN) won. ÉN won again."
+    assert "ABB004" not in fired(check(build(tmp_path, body), only=["ABB004"]))
+
+
+def test_an_undefined_abbreviation_between_non_ascii_quotes_is_still_reported(tmp_path):
+    body = "Das „ADAS“ wird genutzt."
+    assert "ABB004" in fired(check(build(tmp_path, body), only=["ABB004"]))
