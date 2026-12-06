@@ -386,6 +386,29 @@ console.log("\nreal-paper false positives");
         !(await abb004("The Équipe Nationale (ÉN) won. ÉN won again.")));
   check("an undefined abbreviation between non-ASCII quotes is still reported",
         await abb004("Das „ADAS“ wird genutzt."));
+
+  // The other rules that read word characters, with the same cases as
+  // tests/test_false_positives.py.
+  const anon = { profile: "paper-anonymous" };
+  check("a word that ends after a non-ASCII letter ends the sentence (STY018)",
+        (await fired(doc("Wir messen die Größe. 12 participants took part in it."))).has("STY018"));
+  check("a word that ends after a non-ASCII letter ends the sentence (REF011)",
+        (await fired(doc("Wir messen die Größe. \\cite{a} shows this clearly."))).has("REF011"));
+  check("a term with a non-ASCII letter is not split into fragments",
+        !(await fired(doc("Die Nutzer-Oberfläche ist neu. Die Nutzeroberfläche ist gut. " +
+                          "Die Nutzer-Oberfläche bleibt."))).has("TRM003"));
+  check("a funder with a non-ASCII letter is still identifying",
+        (await fired(doc("This work was supported by the Zürich Science Foundation."), anon)).has("ANON004"));
+  check("a domain with a non-ASCII letter is still identifying",
+        (await fired(doc("Contact us at https://www.uni-würzburg.de/study for details."), anon)).has("ANON003"));
+  check("a space before punctuation after a non-ASCII letter is reported",
+        (await fired(doc("Voici la réalité : rien ne change."))).has("STY005"));
+  const glued = await fired(doc("Er sagte da daß es regnet. Ist das wirklich die réalité?? Ja."));
+  check("a non-ASCII letter belongs to the word around it",
+        !glued.has("STY003") && !glued.has("STY021"), [...glued].join(","));
+  check("words are counted between spaces",
+        !(await fired(doc("\\begin{abstract}\n" + Array(80).fill("and/or e.g. Dvořák").join(" ") +
+                          "\n\\end{abstract}\nBody text."))).has("MET003"));
 }
 
 console.log("\nautomatic fixes");

@@ -684,3 +684,47 @@ def test_an_expansion_that_starts_with_a_non_ascii_letter_is_left_alone(tmp_path
 def test_an_undefined_abbreviation_between_non_ascii_quotes_is_still_reported(tmp_path):
     body = "Das „ADAS“ wird genutzt."
     assert "ABB004" in fired(check(build(tmp_path, body), only=["ABB004"]))
+
+
+# --------------------------------------------------------------------------- #
+# Non-ASCII letters in the other rules that read word characters
+# --------------------------------------------------------------------------- #
+# browser/test-engine.mjs asserts the same cases against the browser engine.
+
+def test_a_word_that_ends_after_a_non_ascii_letter_ends_the_sentence(tmp_path):
+    # "Größe." is a word, so the next sentence starts after it (STY018, REF011).
+    root = build(tmp_path, "Wir messen die Größe. 12 participants took part in it.")
+    assert "STY018" in fired(check(root, only=["STY018"]))
+    root = build(tmp_path, "Wir messen die Größe. " + BS + "cite{a} shows this clearly.")
+    assert "REF011" in fired(check(root, only=["REF011"]))
+
+
+def test_a_term_with_a_non_ascii_letter_is_not_split_into_fragments(tmp_path):
+    body = "Die Nutzer-Oberfläche ist neu. Die Nutzeroberfläche ist gut. Die Nutzer-Oberfläche bleibt."
+    assert "TRM003" not in fired(check(build(tmp_path, body), only=["TRM003"]))
+
+
+def test_a_funder_or_domain_with_a_non_ascii_letter_is_still_identifying(tmp_path):
+    body = "This work was supported by the Zürich Science Foundation."
+    root = build(tmp_path, body)
+    assert "ANON004" in fired(check(root, only=["ANON004"], profile="paper-anonymous"))
+    root = build(tmp_path, "Contact us at https://www.uni-würzburg.de/study for details.")
+    assert "ANON003" in fired(check(root, only=["ANON003"], profile="paper-anonymous"))
+
+
+def test_a_space_before_punctuation_after_a_non_ascii_letter_is_reported(tmp_path):
+    root = build(tmp_path, "Voici la réalité : rien ne change.")
+    assert "STY005" in fired(check(root, only=["STY005"]))
+
+
+def test_a_non_ascii_letter_belongs_to_the_word_around_it(tmp_path):
+    # "da daß" repeats no word, and "réalité??" is emphasis after a word.
+    root = build(tmp_path, "Er sagte da daß es regnet. Ist das wirklich die réalité?? Ja.")
+    assert not {"STY003", "STY021"} & fired(check(root, only=["STY003", "STY021"]))
+
+
+def test_words_are_counted_between_spaces(tmp_path):
+    # 240 words: "and/or" and "e.g." are one word each, and so is "Dvořák".
+    body = (BS + "begin{abstract}\n" + " ".join(["and/or e.g. Dvořák"] * 80) + "\n"
+            + BS + "end{abstract}\nBody text.")
+    assert "MET003" not in fired(check(build(tmp_path, body), only=["MET003"]))

@@ -384,6 +384,9 @@ function isEscaped(text, pos) {
 }
 
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+/* Python's \w matches every Unicode letter and digit. JavaScript's matches
+   [A-Za-z0-9_] only, also with the u flag. Wherever the Python rule writes \w,
+   this engine writes [\p{L}\p{N}_] with the u flag, so both split words alike. */
 
 const CMD_RE_CACHE = new Map();
 /** All \name invocations with up to maxArgs brace arguments. */
@@ -2454,7 +2457,7 @@ const CITE_CMDS = ["cite","citep","citet","citeauthor","citeyear","citeyearpar",
                    "textcite","autocite","footcite","nocite","citeA","shortcite","fullcite"];
 
 /* ---- helpers shared by several rules ---- */
-const wordsIn = s => (s.match(/[A-Za-zÀ-ÿ][\wÀ-ÿ'-]*/g) || []).length;
+const wordsIn = s => s.split(/\s+/).filter(w => /[A-Za-zÀ-ÿ]/.test(w)).length;
 /* Panels inside a float carry their own \caption and \label; those belong to
    the panel, not to the float. */
 const SUB_ENVS = ["subfigure", "subfigure*", "subtable", "subtable*"];
@@ -2838,7 +2841,7 @@ const AUTOREF_VARIES = ["Sections", "Section", "Sec\\.", "Subsection",
 const AUTOREF_WORDS = [...AUTOREF_EXACT, ...AUTOREF_VARIES].sort((a, b) => b.length - a.length);
 const AUTOREF_EXACT_PLAIN = new Set(AUTOREF_EXACT.map(w => w.replace(/\\/g, "")));
 const PREFIXED_REF = new RegExp(
-  "(?<![\\w])(" + AUTOREF_WORDS.join("|") + ")[ ~]+\\\\(ref|cref|Cref|autoref)\\b", "g");
+  "(?<![\\p{L}\\p{N}_])(" + AUTOREF_WORDS.join("|") + ")[ ~]+\\\\(ref|cref|Cref|autoref)\\b", "gu");
 
 /* Would \autoref print exactly the word the author wrote? It is hyperref's,
    so without hyperref the advice would break the build. */
@@ -2853,7 +2856,7 @@ const NOT_A_NAME = new Set(["figure","fig","table","section","sec","chapter","eq
   "july","august","september","october","november","december","acm","ieee","iso"]);
 
 const NAME_BEFORE_CITE =
-  /(?<![\w])([A-Z][A-Za-z'’-]{1,})(\s+et\s+al\.|\s+and\s+[A-Z][A-Za-z'’-]{1,})?[ ~]*\\(cite|citep|citealp)\b/g;
+  /(?<![\p{L}\p{N}_])([A-Z][A-Za-z'’-]{1,})(\s+et\s+al\.|\s+and\s+[A-Z][A-Za-z'’-]{1,})?[ ~]*\\(cite|citep|citealp)\b/gu;
 
 function textualCiteCommand(ctx) {
   const packages = ctx.project.packages();
@@ -3126,9 +3129,9 @@ const US_UK = [["behavior","behaviour"],["color","colour"],["modeling","modellin
 function buildUsUkMatcher() {
   const byStem = new Map();
   const stemPat = w => {
-    if (w === "fulfill") return "fulfill(?:s|ments?)?(?![\\w])";
-    if (w === "fulfil") return "fulfil(?:s|ments?)?(?![\\w])";
-    return escapeRe(w) + "\\w*";
+    if (w === "fulfill") return "fulfill(?:s|ments?)?(?![\\p{L}\\p{N}_])";
+    if (w === "fulfil") return "fulfil(?:s|ments?)?(?![\\p{L}\\p{N}_])";
+    return escapeRe(w) + "[\\p{L}\\p{N}_]*";
   };
   for (const [us, uk] of US_UK) {
     byStem.set(us, ["us", uk]);
@@ -3143,22 +3146,22 @@ function buildUsUkMatcher() {
     let k = 0;
     while (k < us.length && k < uk.length && us[k] === uk[k]) k++;
     if (k >= 3) {
-      branches.push(`${escapeRe(us.slice(0, k))}(?:${escapeRe(us.slice(k))}|${escapeRe(uk.slice(k))})\\w*`);
+      branches.push(`${escapeRe(us.slice(0, k))}(?:${escapeRe(us.slice(k))}|${escapeRe(uk.slice(k))})[\\p{L}\\p{N}_]*`);
     } else {
       branches.push(stemPat(us), stemPat(uk));
     }
   }
-  return { re: new RegExp("(?<![\\w])(?:" + branches.join("|") + ")", "gi"), byStem };
+  return { re: new RegExp("(?<![\\p{L}\\p{N}_])(?:" + branches.join("|") + ")", "giu"), byStem };
 }
 const US_UK_MATCHER = buildUsUkMatcher();
 const STY_QUOTE_RE = /(?<![\\=])"/g;
-const STY_SPACE_PUNCT_RE = /(?<=[\w)\}])[ \t]+([,.;:!?])(?=[ \t]|$)/g;
+const STY_SPACE_PUNCT_RE = /(?<=[\p{L}\p{N}_)\}])[ \t]+([,.;:!?])(?=[ \t]|$)/gu;
 const STY_CITE_GLUE_RE = /[A-Za-z0-9)]\\(cite|citep|citet|autocite|parencite)\b/g;
 const STY_RANGE_RE = /(?<![\d\-:.,])(\d{1,4})\s?-\s?(\d{1,4})(?![\d\-:])/g;
-const STY_CONTRACTION_RE = /(?<![\w])((?:do(?:es)?|did|ca|wo|is|are|was|were|has|have|could|should|would)n't|(?:it|there|that|let)'s|(?:we|they)'re|we've)(?![\w])/gi;
-const STY_FIG_LONG_RE = /(?<![\w])Figures?(?![\w])/g;
-const STY_FIG_SHORT_RE = /(?<![\w])Figs?\./g;
-const STY_COMMA_RE = /(?<![\w])(e\.g\.|i\.e\.|cf\.|et al\.)(?![,)\\])\s/g;
+const STY_CONTRACTION_RE = /(?<![\p{L}\p{N}_])((?:do(?:es)?|did|ca|wo|is|are|was|were|has|have|could|should|would)n't|(?:it|there|that|let)'s|(?:we|they)'re|we've)(?![\p{L}\p{N}_])/giu;
+const STY_FIG_LONG_RE = /(?<![\p{L}\p{N}_])Figures?(?![\p{L}\p{N}_])/gu;
+const STY_FIG_SHORT_RE = /(?<![\p{L}\p{N}_])Figs?\./gu;
+const STY_COMMA_RE = /(?<![\p{L}\p{N}_])(e\.g\.|i\.e\.|cf\.|et al\.)(?![,)\\])\s/gu;
 const STY_SENTENCE_RE = /[^.!?]+(?:[.!?]|$)/g;
 const STY_MID_SENTENCE_END_RE = /[.!?:;}\]%\\,-]$|\\[)\]]$/;
 const STY_MID_SENTENCE_CMD_RE = /\\(item|end|begin|section|subsection|subsubsection|chapter|paragraph|caption|label)/;
@@ -3171,10 +3174,10 @@ rule({ id:"STY001", title:"Unfinished-work marker left in the text", cat:"style"
   fix:"Resolve it, or move it to your issue tracker.",
   run(ctx){
     // In capitals only: "we rewrite each query" is English, not a marker.
-    const re = /(?<![\w])(TODO|FIXME|XXX|TBD|HACK|REWRITE|CITATION NEEDED|\?\?\?)(?![\w])/g;
+    const re = /(?<![\p{L}\p{N}_])(TODO|FIXME|XXX|TBD|HACK|REWRITE|CITATION NEEDED|\?\?\?)(?![\p{L}\p{N}_])/gu;
     // A note in lower case is still a note when it ends in a colon ("todo: fix"),
     // and todonotes' \todo{...} and \missingfigure print a box in the margin.
-    const note = /(?<![\w])(todo|fixme)(?=\s*:)|(?<=\\)(todo|missingfigure)(?=\s*[\[{])/gi;
+    const note = /(?<![\p{L}\p{N}_])(todo|fixme)(?=\s*:)|(?<=\\)(todo|missingfigure)(?=\s*[\[{])/giu;
     for (const line of ctx.project.lines) {
       const hits = [...line.raw.matchAll(re), ...line.raw.matchAll(note)].sort((a, b) => a.index - b.index);
       const taken = new Set();
@@ -3210,7 +3213,7 @@ const PLACEHOLDER_LINK = /[(\[]\s*(?:(?:github|gitlab|osf|zenodo|repo|repository
 /* A statistic whose value was never filled in: '(k=[])', 'N = XX', 'M = X.XX',
    'p = ?'. The name on the left is a symbol, never a word, so 'results = []'
    in a code sample is quiet. */
-const PLACEHOLDER_VALUE = /(?:(?<![\w\\])[A-Za-z]{1,3}|\\[A-Za-z]+)\s*=\s*(?:\[\s*\]|\?(?![?\w])|(?:XX+|X+\.X+|\.X{2,}|x+\.x+|\.x{2,})(?![\w]))/g;
+const PLACEHOLDER_VALUE = /(?:(?<![\p{L}\p{N}_\\])[A-Za-z]{1,3}|\\[A-Za-z]+)\s*=\s*(?:\[\s*\]|\?(?![?\p{L}\p{N}_])|(?:XX+|X+\.X+|\.X{2,}|x+\.x+|\.x{2,})(?![\p{L}\p{N}_]))/gu;
 /* Pseudo-code legitimately initialises an empty list, and so does inline code. */
 const CODE_ENVS = ["algorithm", "algorithmic", "algorithmicx", "algorithm2e", "pseudocode"];
 const CODE_COMMANDS = [["texttt", 1], ["code", 1], ["lstinline", 1], ["mintinline", 2],
@@ -3263,7 +3266,7 @@ rule({ id:"STY002", title:"Forced line break in running text", cat:"style", sev:
 rule({ id:"STY003", title:"Repeated word", cat:"style", sev:SEV.warn,
   why:"'the the' survives every spell-checker and every read-through, because the eye supplies the correct text.",
   fix:"Delete the duplicate.",
-  run(ctx){ const re = /(?<![\w])([A-Za-z]{2,})\s+\1(?![\w])/gi;
+  run(ctx){ const re = /(?<![\p{L}\p{N}_])([A-Za-z]{2,})\s+\1(?![\p{L}\p{N}_])/giu;
     const text = ctx.project.text;
     let m; while ((m = re.exec(ctx.project.prose)) !== null) {
       if (DOUBLE_OK.has(m[1].toLowerCase())) continue;
@@ -3436,7 +3439,7 @@ const BIB_REQUIRED = {
 const PROPER_NOUNS = ["Android","iOS","Bayesian","German","English","European","American","Likert","Tesla",
   "Google","Apple","Microsoft","Amazon","Facebook","Twitter","YouTube","Python","Java","LaTeX","Overleaf",
   "COVID","GDPR","Internet","Web","Bluetooth","WiFi","Wi-Fi","Wizard of Oz","AI"];
-const PROPER_NOUN_RES = PROPER_NOUNS.map(w => [w, new RegExp(`(?<![\\w{])${escapeRe(w)}(?![\\w}])`, "g")]);
+const PROPER_NOUN_RES = PROPER_NOUNS.map(w => [w, new RegExp(`(?<![\\p{L}\\p{N}_{])${escapeRe(w)}(?![\\p{L}\\p{N}_}])`, "gu")]);
 
 rule({ id:"BIB001", title:"No bibliography file found", cat:"bib", sev:SEV.warn,
   why:"Without a .bib the citation checks cannot run at all, so a missing file silently disables half the tool.",
@@ -3839,7 +3842,7 @@ function headingCaseWithin(ctx, items) {
     // ("Research Gap") is both styles at once, and counting those as sentence
     // case reported every one-word heading in a normal thesis as wrong.
     const caseOf = t => {
-      const words = t.replace(/[^\w\s'-]/g, "").split(/\s+/).filter(Boolean);
+      const words = t.replace(/[^\p{L}\p{N}_\s'-]/gu, "").split(/\s+/).filter(Boolean);
       const content = words.slice(1).filter(w => !SMALL_WORDS.has(w.toLowerCase()) && w.length > 3);
       if (!content.length) return null;
       return content.filter(w => /^[A-Z]/.test(w)).length >= Math.max(1, Math.floor(content.length * 0.75));
@@ -4120,12 +4123,12 @@ rule({ id:"ACC007", title:"Figure text likely too small", cat:"accessibility", s
 /* ---- ANON: the double-anonymous sweep ---- */
 const SELF_REF = /\b(?:(?:in|from|of|see|cf\.?)\s+)?(?:our|the\s+authors'?)\s+(?:previous|prior|earlier|own|recent|last|preliminary)\s+(?:work|study|studies|paper|papers|research|publication|experiment|dataset)\b/gi;
 /* Any depth of subdomain for institutions: hci.stanford.edu, www.cs.ucl.ac.uk. */
-const IDENTIFYING_HOSTS = /https?:\/\/(?:www\.)?(github\.com\/[\w.-]+|gitlab\.com\/[\w.-]+|bitbucket\.org\/[\w.-]+|osf\.io\/\w+|figshare\.com\/\S+|zenodo\.org\/\S+|[\w-]+\.github\.io|researchgate\.net\/\S+|linkedin\.com\/\S+|(?:[\w-]+\.)*uni-[\w-]+\.de\S*|(?:[\w-]+\.)*[\w-]+\.ac\.[a-z]{2}\S*|(?:[\w-]+\.)*[\w-]+\.edu\S*)/gi;
+const IDENTIFYING_HOSTS = /https?:\/\/(?:www\.)?(github\.com\/[\p{L}\p{N}_.-]+|gitlab\.com\/[\p{L}\p{N}_.-]+|bitbucket\.org\/[\p{L}\p{N}_.-]+|osf\.io\/[\p{L}\p{N}_]+|figshare\.com\/\S+|zenodo\.org\/\S+|[\p{L}\p{N}_-]+\.github\.io|researchgate\.net\/\S+|linkedin\.com\/\S+|(?:[\p{L}\p{N}_-]+\.)*uni-[\p{L}\p{N}_-]+\.de\S*|(?:[\p{L}\p{N}_-]+\.)*[\p{L}\p{N}_-]+\.ac\.[a-z]{2}\S*|(?:[\p{L}\p{N}_-]+\.)*[\p{L}\p{N}_-]+\.edu\S*)/giu;
 /* Code hosts name an account in the path; whose account decides the severity. */
-const CODE_HOST_OWNER = /^https?:\/\/(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org)\/([\w.-]+)|^https?:\/\/([\w-]+)\.github\.io/i;
+const CODE_HOST_OWNER = /^https?:\/\/(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org)\/([\p{L}\p{N}_.-]+)|^https?:\/\/([\p{L}\p{N}_-]+)\.github\.io/iu;
 const FUNDING = /\b(funded by|grant (?:no\.?|number)|Deutsche Forschungsgemeinschaft|DFG|BMBF|European Union'?s? Horizon|ERC|NSF (?:grant|award))\b/gi;
 /* "supported by the interview data" is an argument, not a grant. */
-const SUPPORTED_BY = /\b[Ss]upported\s+(?:in\s+part\s+)?by\s+(?:a\s+|an\s+|the\s+)?(?:[A-Z][\w&.-]*\s+){0,6}(?:[Gg]rants?|Foundation|Council|Fund|Agency|Ministry|Programme|Program|Award|Fellowship)\b/g;
+const SUPPORTED_BY = /\b[Ss]upported\s+(?:in\s+part\s+)?by\s+(?:a\s+|an\s+|the\s+)?(?:[A-Z][\p{L}\p{N}_&.-]*\s+){0,6}(?:[Gg]rants?|Foundation|Council|Fund|Agency|Ministry|Programme|Program|Award|Fellowship)\b/gu;
 function authorTokens(project) {
   const tokens = new Set();
   for (const name of ["author", "email"]) for (const c of project.commands(name, 1))
@@ -4656,7 +4659,7 @@ rule({ id:"LOG005", title:"Text overflowing the margin", cat:"compile", sev:SEV.
     const minPt = Number(ctx.config.option("LOG005", "min_points", 5)) || 5;
     const maxReported = Number(ctx.config.option("LOG005", "max_reported", 15)) || 15;
     const bad = [];
-    for (const m of ctx.log.matchAll(/^(Overfull|Underfull)\s+\\([hv])box\s+\((\d+(?:\.\d+)?)pt too (\w+)\)(?:.*?at lines? (\d+))?/gm)) {
+    for (const m of ctx.log.matchAll(/^(Overfull|Underfull)\s+\\([hv])box\s+\((\d+(?:\.\d+)?)pt too ([\p{L}\p{N}_]+)\)(?:.*?at lines? (\d+))?/gmu)) {
       if (m[1] !== "Overfull" || m[2] !== "h") continue;
       const size = parseFloat(m[3]);
       if (size < minPt) continue;
@@ -4700,7 +4703,7 @@ rule({ id:"LOG008", title:"Undefined font shape", cat:"compile", sev:SEV.info, n
   }});
 /* A class or package warning. acmart wraps long messages and prefixes each
    continuation with "(acmart)", so only the first line is captured. */
-const CLASS_WARNING = /^(?:Class|Package) ([\w@-]+) Warning: (.+?)(?: on input line (\d+))?\.?$/gm;
+const CLASS_WARNING = /^(?:Class|Package) ([\p{L}\p{N}_@-]+) Warning: (.+?)(?: on input line (\d+))?\.?$/gmu;
 
 /* Warnings a source-level rule already reports, with a line number and a fix.
    Reporting both would show the same problem twice. */
@@ -4745,7 +4748,7 @@ rule({ id:"LOG009", title:"The document class raised a warning", cat:"compile", 
         asserted on the same inputs (tests/test_new_rules.py, test-engine.mjs). ---- */
 
 const GRAPHICS_EXTS = ["", ".pdf", ".png", ".jpg", ".jpeg", ".eps", ".svg", ".mps"];
-const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\/|~[\\/]|\\\\[\w.])/;
+const ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|\/|~[\\/]|\\\\[\p{L}\p{N}_.])/u;
 /* A single backslash followed by letters is a macro (\figdir/plot), not a path. */
 const isAbsolutePath = name => ABSOLUTE_PATH.test(name.trim().replace(/^"|"$/g, ""));
 
@@ -4854,7 +4857,7 @@ const NOT_SENTENCE_END = ["et al.", "e.g.", "i.e.", "cf.", "vs.", "etc.", "fig."
 /* The abbreviation has to be a word of its own. Matching the bare ending
    instead made every past-tense verb an abbreviation -- "arrived." ends with
    "ed." -- so no sentence that ended in one was seen to end at all. */
-const ABBREVIATION_END = new RegExp("(?<![\\w])(?:" + NOT_SENTENCE_END.map(escapeRe).join("|") + ")$");
+const ABBREVIATION_END = new RegExp("(?<![\\p{L}\\p{N}_])(?:" + NOT_SENTENCE_END.map(escapeRe).join("|") + ")$", "u");
 function sentenceStartsAt(text, pos) {
   let i = pos - 1, newlines = 0;
   while (i >= 0 && " \t\r\n".includes(text[i])) { if (text[i] === "\n") newlines++; i--; }
@@ -4862,7 +4865,7 @@ function sentenceStartsAt(text, pos) {
   if (!".!?".includes(text[i])) return false;
   const head = text.slice(Math.max(0, i - 24), i + 1).toLowerCase();
   if (ABBREVIATION_END.test(head)) return false;
-  return !/(?<![\w])[a-z]\.$/.test(head);
+  return !/(?<![\p{L}\p{N}_])[a-z]\.$/u.test(head);
 }
 
 /* -- FIG -- */
@@ -4984,7 +4987,7 @@ rule({ id:"STY016", title:"Bare URL in running text", cat:"style", sev:SEV.warn,
     for (const [name, n] of URL_WRAPPERS) for (const c of ctx.project.commands(name, n)) protectedSpans.push([c.start, c.end]);
     const packages = ctx.project.packages();
     const canWrap = ["hyperref", "url", "xurl"].some(p => packages.has(p));
-    const re = /(?<![\w/@])(?:https?:\/\/|www\.)[^\s{}<>"']+/gi;
+    const re = /(?<![\p{L}\p{N}_/@])(?:https?:\/\/|www\.)[^\s{}<>"']+/giu;
     let m;
     while ((m = re.exec(text)) !== null) {
       if (m.index < lo || m.index >= hi) continue;
@@ -5011,7 +5014,7 @@ rule({ id:"STY018", title:"Sentence begins with a numeral", cat:"style", sev:SEV
   why:"Style guides from APA to the ACM ask that a sentence not open with digits: '12 participants ...' reads as a fragment and is easily taken for a list item.",
   fix:"Spell the number out ('Twelve participants ...') or rephrase ('A total of 12 participants ...').",
   run(ctx){ const prose = ctx.project.prose;
-    for (const m of prose.matchAll(/(?<![\w.,:;/\-])(\d[\d,.]*)\s+([a-z]{2,})/g)) {
+    for (const m of prose.matchAll(/(?<![\p{L}\p{N}_.,:;/\-])(\d[\d,.]*)\s+([a-z]{2,})/gu)) {
       if (!sentenceStartsAt(prose, m.index)) continue;
       ctx.add("STY018", `sentence begins with '${m[1]}'`, { at: m.index, context: ctx.project.excerpt(m.index) });
     }}});
@@ -5038,7 +5041,7 @@ rule({ id:"STY019", title:"LaTeX 2.09 syntax", cat:"style", sev:SEV.info,
 rule({ id:"STY020", title:"'et al.' mistyped", cat:"style", sev:SEV.warn,
   why:"'et al.' abbreviates 'et alii': no period after 'et', one after 'al'. The variants are the kind of slip a reviewer notices in the first paragraph and holds against the rest.",
   fix:"Write 'et al.' -- or let \\citet{...} produce it.",
-  run(ctx){ for (const m of ctx.project.prose.matchAll(/(?<![\w])(?:et\.\s*al\.?|et\s+al(?![.\w])|etal\.?)(?![\w])/g))
+  run(ctx){ for (const m of ctx.project.prose.matchAll(/(?<![\p{L}\p{N}_])(?:et\.\s*al\.?|et\s+al(?![.\p{L}\p{N}_])|etal\.?)(?![\p{L}\p{N}_])/gu))
     ctx.add("STY020", `'${m[0]}' should be 'et al.'`, { at: m.index, context: ctx.project.excerpt(m.index),
       edit: ctx.editSpan(m.index, m.index + m[0].length, "et al.", `${m[0]} -> et al.`) });
   }});
@@ -5177,7 +5180,7 @@ rule({ id:"BIB016", title:"Title ends with a period", cat:"bib", sev:SEV.info,
   run(ctx){ for (const e of ctx.bib) {
     const raw = e.get("title").replace(/[\s}]+$/, "");
     if (!raw.endsWith(".") || /(?:\.\.\.|etc\.|al\.)$/.test(raw)) continue;
-    if (/(?<![\w])[A-Za-z]\.$/.test(raw)) continue;              // an initial or a roman numeral
+    if (/(?<![\p{L}\p{N}_])[A-Za-z]\.$/u.test(raw)) continue;              // an initial or a roman numeral
     ctx.add("BIB016", `\`${e.key}\`: the title ends with a period`,
       { file: e.file, line: e.lineOf("title"), context: e.title.slice(0, 70) });
   }}});
@@ -5235,8 +5238,8 @@ const PARTICIPANT_COUNT = new RegExp(
   + "|\\b(?:number|size)\\s+of\\s+(?:the\\s+|our\\s+)?(?:sample|participants)\\b"
   + "|\\bsample\\s+size\\b|\\bhow\\s+many\\s+(?:participants|people)\\b"
   + "|\\b(?:\\d{1,5}|(?:" + NUMBER_WORDS + ")(?:[- ](?:" + NUMBER_WORDS + "))?)"
-  + "(?:\\s+\\w+){0,2}\\s+(?:participants|respondents|subjects|interviewees|users|students|"
-  + "drivers|passengers|pedestrians|volunteers|people|persons|individuals|informants)\\b", "i");
+  + "(?:\\s+[\\p{L}\\p{N}_]+){0,2}\\s+(?:participants|respondents|subjects|interviewees|users|students|"
+  + "drivers|passengers|pedestrians|volunteers|people|persons|individuals|informants)\\b", "iu");
 
 rule({ id:"POL010", title:"Study without a stated number of participants", cat:"policy", sev:SEV.info,
   why:"N is the first number a reviewer looks for and the one every statistic depends on; a study section that never states it reads as unfinished.",
@@ -5290,7 +5293,7 @@ function termRegex(variants) {
     const body = key === DEFAULT_VEH_KEY
       ? `(?:(?:automated|autonomous|self${TERM_GAP}driving|driverless)${TERM_GAP}(?:vehicle|car)|robot${TERM_GAP}car)(?:e?s)?`
       : [...variants].sort((a, b) => b.length - a.length).map(termPattern).join("|");
-    re = new RegExp("(?<![\\w-])(?:" + body + ")(?![\\w-])", "gi");
+    re = new RegExp("(?<![\\p{L}\\p{N}_-])(?:" + body + ")(?![\\p{L}\\p{N}_-])", "giu");
     TERM_RE_CACHE.set(key, re);
   }
   re.lastIndex = 0;
@@ -5405,7 +5408,7 @@ function pluraliseTerm(matched, variant, replacement) {
    spaces is taken in -- `a \emph{self-driving car}` is left alone rather
    than rewritten blind. */
 function carryTheArticle(text, start, replacement) {
-  const before = /(?<![\w-])(a|an|A|An)([ \t]+)$/.exec(text.slice(Math.max(0, start - 24), start));
+  const before = /(?<![\p{L}\p{N}_-])(a|an|A|An)([ \t]+)$/u.exec(text.slice(Math.max(0, start - 24), start));
   if (!before) return { start, replacement };
   let wanted = articleFor(replacement);
   if (wanted.toLowerCase() === before[1].toLowerCase()) return { start, replacement };
@@ -5434,8 +5437,8 @@ rule({ id:"TRM002", title:"Term is not the one this project uses", cat:"terminol
     }
   }}});
 
-const TERM_WORD = /(?<![\w-])([A-Za-z]{2,})(?![\w-])/g;
-const TERM_HYPHENATED = /(?<![\w-])([A-Za-z]{3,})-([A-Za-z]{3,})(?![\w-])/g;
+const TERM_WORD = /(?<![\p{L}\p{N}_-])([A-Za-z]{2,})(?![\p{L}\p{N}_-])/gu;
+const TERM_HYPHENATED = /(?<![\p{L}\p{N}_-])([A-Za-z]{3,})-([A-Za-z]{3,})(?![\p{L}\p{N}_-])/gu;
 
 /* English hyphenates a compound that modifies the following noun and leaves
    it open otherwise, so "a real-time system" and "runs in real time" are both
@@ -5505,8 +5508,8 @@ rule({ id:"TRM003", title:"One term spelled two ways", cat:"terminology", sev:SE
     }
   }});
 
-const TERM_CAPITALISED = /(?<![\w-])([A-Z][a-z]{3,})(?![\w-])/g;
-const TERM_LOWERCASE = /(?<![\w-])([a-z]{4,})(?![\w-])/g;
+const TERM_CAPITALISED = /(?<![\p{L}\p{N}_-])([A-Z][a-z]{3,})(?![\p{L}\p{N}_-])/gu;
+const TERM_LOWERCASE = /(?<![\p{L}\p{N}_-])([a-z]{4,})(?![\p{L}\p{N}_-])/gu;
 
 /* "Automated Driving System" is a name the author gave something, not three
    words whose capitalisation slipped, and its middle word must not be
@@ -5687,7 +5690,7 @@ rule({ id:"POL011", title:"Text a reader cannot see", cat:"policy", sev:SEV.warn
 const FILLER = /\blorem\s+ipsum\b|\bdolor\s+sit\s+amet\b|\btext\s+goes\s+here\b|\b(?:figure|table|citation|reference)\s+(?:goes\s+)?here\b|\bplaceholder\s+text\b/gi;
 /* LaTeX prints an unresolved reference as "??" and an unresolved citation as
    "[?]". Typed into the source they read, in the PDF, like a broken build. */
-const UNRESOLVED_MARKER = /(?<![\w?])\?\?(?!\?)|(?<![\w])\[\s*\?\s*\]/g;
+const UNRESOLVED_MARKER = /(?<![\p{L}\p{N}_?])\?\?(?!\?)|(?<![\p{L}\p{N}_])\[\s*\?\s*\]/gu;
 
 rule({ id:"STY021", title:"Filler text or an unresolved-reference marker", cat:"style", sev:SEV.warn,
   why:"'lorem ipsum' and a bare '??' reach a reviewer as an unfinished manuscript. The compile log reports '??' only once the document has been built twice, and nobody reads that log; typed into the source it is never reported at all.",
@@ -5727,7 +5730,7 @@ rule({ id:"VEN010", title:"Few references to this venue's own community", cat:"p
     const thin = Number(ctx.config.option("MET004", "min_references", 0)) || 0;
     if (thin && ctx.bib.length < thin && ctx.config.enabled("MET004")) return;
     const minimum = Number(ctx.config.option("VEN010", "min_references", community.min_references || 4)) || 4;
-    const pattern = new RegExp("(?<![\\w])(?:" + tokens.map(escapeRe).join("|") + ")(?![\\w])", "i");
+    const pattern = new RegExp("(?<![\\p{L}\\p{N}_])(?:" + tokens.map(escapeRe).join("|") + ")(?![\\p{L}\\p{N}_])", "iu");
     // Matched against the venue field only, which is already the context that
     // tells an acronym apart from an ordinary word.
     const hits = ctx.bib.filter(e => e.venue && pattern.test(e.venue));
