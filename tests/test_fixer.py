@@ -103,6 +103,16 @@ def test_numeric_range_gets_an_en_dash(tmp_path):
     assert "10--20" in body_of(root)
 
 
+def test_a_non_ascii_abbreviation_reintroduction_is_collapsed(tmp_path):
+    body = ("The München Area (MA) is new. The MA works well.\n"
+            "Later the München Area (MA) appears again here.")
+    root = build(tmp_path, body)
+    do_fix(root)
+    text = body_of(root)
+    assert text.count("München Area (MA)") == 1
+    assert "Later the MA appears again here." in text
+
+
 # --------------------------------------------------------------------------- #
 # the limits
 # --------------------------------------------------------------------------- #

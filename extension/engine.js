@@ -2697,8 +2697,10 @@ const ABB_COMMON = new Set(["AI","API","CPU","GPU","CSV","PDF","HTML","HTTP","HT
   "PPI","RGBA","CMYK","HSV",
   "SDK","IDE","GUI","CLI","VM","JVM","JDK","JRE","UML",
   "IEC","ANSI","IETF","RFC","NIST","DIN","SAE","ITU","ISBN","ISSN","ORCID","APA"]);
-const ABB_DEF = /((?:[A-Z][\w-]*|of|the|for|and|in|on|to|a|an)(?:[ -](?:[A-Za-z][\w-]*|of|the|for|and|in|on|to|a|an)){0,7})\s*\(([A-Z][A-Za-z]{1,9}s?)\)/g;
-const ABB_USE = /(?<![\w\\])([A-Z]{2,9})(?:s|es)?(?![\w])/g;
+// \w is ASCII-only in JavaScript, even with the u flag, but it matches every
+// Unicode letter and digit in Python. [\p{L}\p{N}_] matches what Python's \w does.
+const ABB_DEF = /((?:[A-Z][\p{L}\p{N}_-]*|of|the|for|and|in|on|to|a|an)(?:[ -](?:[A-Za-z][\p{L}\p{N}_-]*|of|the|for|and|in|on|to|a|an)){0,7})\s*\(([A-Z][A-Za-z]{1,9}s?)\)/gu;
+const ABB_USE = /(?<![\p{L}\p{N}_\\])([A-Z]{2,9})(?:s|es)?(?![\p{L}\p{N}_])/gu;
 const NOT_ACRONYM = /^(?:[IVXLCDM]+|[A-Z]|\d+[A-Z]*|[A-Z]{2}\d+)$/;
 // Where a CamelCase word divides: between a lower-case letter or digit and a
 // capital ("Open|Street|Map"), and before the last capital of a run that

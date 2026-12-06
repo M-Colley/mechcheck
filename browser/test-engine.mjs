@@ -369,6 +369,23 @@ console.log("\nreal-paper false positives");
   const r = await runChecks(withFigure, opts);
   check("a figure PDF is not treated as the compiled output",
         !r.stats.hasPdf, String(r.stats.hasPdf));
+
+  // ABB004: a non-ASCII letter belongs to its word. \w is ASCII-only in
+  // JavaScript but matches every Unicode letter in Python, so the page uses
+  // \p{L}\p{N}_. Python asserts the same cases in tests/test_false_positives.py.
+  const abb004 = async body => (await fired(doc(body))).has("ABB004");
+  check("an expansion with a non-ASCII letter introduces its abbreviation",
+        !(await abb004("We call it München Area (MA) here. MA is used again.")));
+  check("a later word with a non-ASCII letter introduces its abbreviation",
+        !(await abb004("The Display Größe Index (DGI) is new. The DGI rises.")));
+  check("an all-caps word with a non-ASCII letter is not an abbreviation",
+        !(await abb004("Die GRÖSSE und die ÜBERSICHT der Anzeige werden gemessen.")));
+  check("an acronym that starts with a non-ASCII letter is not split",
+        !(await abb004("Der Öffentliche Personennahverkehr (ÖPNV) wächst. ÖPNV hilft.")));
+  check("an expansion that starts with a non-ASCII letter is left alone",
+        !(await abb004("The Équipe Nationale (ÉN) won. ÉN won again.")));
+  check("an undefined abbreviation between non-ASCII quotes is still reported",
+        await abb004("Das „ADAS“ wird genutzt."));
 }
 
 console.log("\nautomatic fixes");
@@ -434,6 +451,19 @@ This is is repeated, with a space before , this comma, and 10-20 people.
   // Python asserts the same behaviours in tests/test_fixer.py.
   const clean = await runChecks(load("\\documentclass{acmart}\n\\begin{document}\nOrdinary text here.\n\\end{document}\n"), opts);
   check("a clean document yields no fixes", applyFixes(clean).files.size === 0);
+
+  // ABB001 on an expansion with a non-ASCII letter (tests/test_fixer.py).
+  const umlaut = await runChecks(load(String.raw`\documentclass{acmart}
+\begin{document}
+The München Area (MA) is new. The MA works well.
+Later the München Area (MA) appears again here.
+\end{document}
+`), opts);
+  const umlautFixed = applyFixes(umlaut).files.get("main.tex") || "";
+  check("a second non-ASCII expansion is collapsed",
+        umlautFixed.includes("Later the MA appears again here."), umlautFixed.split("\n")[3]);
+  check("the first non-ASCII expansion is kept",
+        (umlautFixed.match(/München Area \(MA\)/g) || []).length === 1);
 }
 
 // --- 5. the zip path, which is how most people will actually use it -------
