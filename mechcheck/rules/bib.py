@@ -90,6 +90,25 @@ def missing_fields(ctx):
                           data={"key": entry.key, "missing": missing})
 
 
+def _first_author(entry) -> str:
+    names = entry.author_surnames()
+    return bibtex.normalise_title(names[0]) if names else ""
+
+
+def _split_by_first_author(group: list) -> list:
+    """Split entries that share a title into works: different first authors mean different works."""
+    works = []
+    for entry in group:
+        author = _first_author(entry)
+        for work in works:
+            if not author or all(not _first_author(other) or _first_author(other) == author for other in work):
+                work.append(entry)
+                break
+        else:
+            works.append([entry])
+    return works
+
+
 @rule("BIB003", "Duplicate bibliography entry", Category.BIB, Severity.WARN,
       rationale="The same work under two keys cites inconsistently and inflates the reference count.",
       fix="Keep one entry and update the citations that used the other key.")
@@ -104,7 +123,8 @@ def duplicates(ctx):
             by_title[title].append(entry)
 
     reported = set()
-    for group in list(by_doi.values()) + list(by_title.values()):
+    title_groups = [work for group in by_title.values() for work in _split_by_first_author(group)]
+    for group in list(by_doi.values()) + title_groups:
         if len(group) < 2:
             continue
         keys = tuple(sorted(e.key for e in group))
