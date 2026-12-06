@@ -2700,10 +2700,21 @@ const ABB_COMMON = new Set(["AI","API","CPU","GPU","CSV","PDF","HTML","HTTP","HT
 const ABB_DEF = /((?:[A-Z][\w-]*|of|the|for|and|in|on|to|a|an)(?:[ -](?:[A-Za-z][\w-]*|of|the|for|and|in|on|to|a|an)){0,7})\s*\(([A-Z][A-Za-z]{1,9}s?)\)/g;
 const ABB_USE = /(?<![\w\\])([A-Z]{2,9})(?:s|es)?(?![\w])/g;
 const NOT_ACRONYM = /^(?:[IVXLCDM]+|[A-Z]|\d+[A-Z]*|[A-Z]{2}\d+)$/;
+// Where a CamelCase word divides: between a lower-case letter or digit and a
+// capital ("Open|Street|Map"), and before the last capital of a run that
+// starts a word of its own ("HTTP|Server"). The second case needs two
+// lower-case letters after the capital, so an acronym with a plural s ("APIs")
+// stays whole. An "es" plural ("OSes") divides, which only adds an initial.
+const ABB_CAMEL = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]{2})/g;
 
 function abbManaged(ctx) {
   const pkgs = ctx.project.packages();
   return ["acronym","glossaries","glossaries-extra","acro","nomencl","abbrevs"].some(p => pkgs.has(p));
+}
+/** First letter of each word, and of each part of a CamelCase word. */
+function abbInitials(words) {
+  return words.replace(ABB_CAMEL, " ").replace(/-/g, " ").split(/\s+/).filter(Boolean)
+    .map(w => w[0]).join("");
 }
 /** Shortest trailing run of words that still yields the acronym. */
 function minimalExpansion(expansion, acronym) {
@@ -2712,8 +2723,7 @@ function minimalExpansion(expansion, acronym) {
   // whole string first and trims nothing.
   for (let start = words.length - 1; start >= 0; start--) {
     const candidate = words.slice(start).join(" ");
-    const initials = candidate.replace(/-/g, " ").split(/\s+/).filter(Boolean)
-      .map(w => w[0]).join("");
+    const initials = abbInitials(candidate);
     if (initialsMatch(initials, acronym))
       return { expansion: candidate, trimmed: expansion.length - candidate.length };
   }
@@ -2735,7 +2745,7 @@ function abbDefinitions(ctx) {
   while ((m = ABB_DEF.exec(ctx.project.prose)) !== null) {
     const acronym = m[2].trim();
     const expansion = m[1].split(/\s+/).filter(Boolean).join(" ");
-    const initials = expansion.split(/[ -]/).filter(Boolean).map(w => w[0]).join("");
+    const initials = abbInitials(expansion);
     const plural = /s$/.test(acronym) && acronym.slice(0, -1) === acronym.slice(0, -1).toUpperCase();
     const core = plural ? acronym.slice(0, -1) : acronym;
     if (!initialsMatch(initials, core)) continue;

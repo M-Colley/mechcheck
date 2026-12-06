@@ -74,6 +74,13 @@ _DEFINITION = re.compile(
 
 _ACRONYM_USE = re.compile(r"(?<![\w\\])([A-Z]{2,9})(s|es)?(?![\w])")
 
+#: Where a CamelCase word divides: between a lower-case letter or digit and a
+#: capital ("Open|Street|Map"), and before the last capital of a run that
+#: starts a word of its own ("HTTP|Server"). The second case needs two
+#: lower-case letters after the capital, so an acronym with a plural s ("APIs")
+#: stays whole. An "es" plural ("OSes") divides, which only adds an initial.
+_CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]{2})")
+
 
 def _managed_by_package(ctx) -> bool:
     packages = ctx.project.packages()
@@ -96,7 +103,7 @@ def _definitions(ctx) -> dict:
     for m in _DEFINITION.finditer(ctx.project.prose):
         acronym = m.group("acronym").strip()
         expansion = " ".join(m.group("expansion").split())
-        initials = "".join(w[0] for w in re.split(r"[ \-]", expansion) if w)
+        initials = _initials(expansion)
         plural = acronym.endswith("s") and acronym[:-1].isupper()
         core = acronym[:-1] if plural else acronym
         # Require the expansion to actually produce the acronym, allowing for
@@ -113,6 +120,16 @@ def _definitions(ctx) -> dict:
     return found
 
 
+def _initials(words: str) -> str:
+    """First letter of each word, and of each part of a CamelCase word.
+
+    ``OpenStreetMap`` gives O, S and M, so "OpenStreetMap (OSM)" is a
+    definition. Spaces and hyphens separate words, as before.
+    """
+    parts = _CAMEL_BOUNDARY.sub(" ", words).replace("-", " ").split()
+    return "".join(part[0] for part in parts)
+
+
 def _minimal_expansion(expansion: str, acronym: str):
     """Shortest trailing run of words that still yields the acronym.
 
@@ -126,7 +143,7 @@ def _minimal_expansion(expansion: str, acronym: str):
     # trimmed at all.
     for start in range(len(words) - 1, -1, -1):
         candidate = words[start:]
-        initials = "".join(w[0] for w in " ".join(candidate).replace("-", " ").split() if w)
+        initials = _initials(" ".join(candidate))
         if _initials_match(initials, acronym):
             trimmed = " ".join(candidate)
             return trimmed, len(expansion) - len(trimmed)
