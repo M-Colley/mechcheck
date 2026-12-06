@@ -476,6 +476,21 @@ def test_titles_ending_in_an_initial_or_nothing_are_fine(tmp_path):
         assert "BIB016" not in fired(check(root, only=["BIB016"])), title
 
 
+def test_two_works_that_share_a_title_are_not_duplicates(tmp_path):
+    bib = (entry(author="Sargent, R. G.", title="Verification and Validation of Simulation Models",
+                 year="2013", doi="10.1057/jos.2012.20", booktitle="Journal of Simulation")
+           + entry(key="k2", author="Kleijnen, Jack P. C.", title="Verification and validation of simulation models",
+                   year="1995", doi="10.1016/0377-2217(94)00016-6", booktitle="EJOR"))
+    assert "BIB003" not in fired(check(bibdoc(tmp_path, bib), only=["BIB003"]))
+
+
+def test_one_work_under_two_keys_is_still_a_duplicate(tmp_path):
+    bib = (entry(author="Doe, Jane", title="Verification and Validation of Simulation Models", year="2023", booktitle="arXiv")
+           + entry(key="k2", author="Doe, J.", title="Verification and validation of simulation models",
+                   year="2024", doi="10.1145/1.2", booktitle="CHI"))
+    assert len(of(check(bibdoc(tmp_path, bib), only=["BIB003"]), "BIB003")) == 1
+
+
 def test_a_duplicate_citation_key(tmp_path):
     root = bibdoc(tmp_path, entry(booktitle="CHI") + entry(key="K1", booktitle="UIST"))
     result = check(root, only=["BIB017"])
