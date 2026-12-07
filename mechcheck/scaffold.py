@@ -80,9 +80,9 @@ jobs:
         with:
           python-version: '3.12'
 
-      # mechcheck is not on PyPI: install it straight from its repository.
+      # Append ==<version> to keep the findings fixed across mechcheck releases.
       - name: Install mechcheck
-        run: pip install "git+https://github.com/M-Colley/mechcheck"
+        run: pip install mechcheck
 
       # Bibliographic metadata barely changes, so caching the API responses
       # keeps the reference checks close to free on repeat runs.
