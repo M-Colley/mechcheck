@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,8 +8,17 @@ version = "0.2.1"
 description = "Mechanical checks for LaTeX theses and papers: the boring layer, automated."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Mark Colley" }]
+keywords = ["latex", "linter", "academic writing", "thesis", "overleaf"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Text Processing :: Markup :: LaTeX",
+]
 dependencies = []
 
 [project.optional-dependencies]
@@ -18,11 +27,21 @@ dependencies = []
 yaml = ["PyYAML>=6"]
 dev = ["pytest>=7", "PyYAML>=6"]
 
+[project.urls]
+Homepage = "https://github.com/M-Colley/mechcheck"
+Issues = "https://github.com/M-Colley/mechcheck/issues"
+Changelog = "https://github.com/M-Colley/mechcheck/releases"
+
 [project.scripts]
 mechcheck = "mechcheck.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["mechcheck*"]
+
+# The venue packs are data files. Without this line the sdist and the wheel
+# leave them out, and an installed mechcheck lists no venues.
+[tool.setuptools.package-data]
+mechcheck = ["venues/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
