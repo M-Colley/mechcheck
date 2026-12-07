@@ -95,6 +95,13 @@ class TestProject:
         assert path == "chapters/method.tex"
         assert line == 3
 
+    def test_raw_text_is_the_file_and_is_built_once(self, project):
+        raw = project.raw_text("chapters/method.tex")
+        assert "tab:missing" in raw
+        # Every edit reads this text, so a second call returns the same string.
+        assert project.raw_text("chapters/method.tex") is raw
+        assert project.raw_text("chapters/missing.tex") == ""
+
     def test_documentclass_and_options(self, project):
         assert project.documentclass() == ("acmart", ["sigconf"])
 
