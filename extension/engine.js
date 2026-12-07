@@ -317,6 +317,7 @@ class TexProject {
     this.missingInputs = [];
     this._cmdCache = new Map();
     this._envCache = new Map();
+    this._rawCache = new Map();
     this._read(mainPath, new Set(), 0);
     this._finalise();
   }
@@ -458,10 +459,14 @@ class TexProject {
     const ln = this.lineAt(offset);
     return { file: ln.file, line: ln.lineno, col: offset - ln.offset + 1 };
   }
-  /** The file exactly as it is, rebuilt from its lines. */
+  /** The file exactly as it is, rebuilt from its lines. Every edit a rule
+      builds reads this text, so it is joined once per file. */
   rawText(path) {
-    for (const f of this.files) if (f.path === path) return f.lines.map(l => l.raw).join("\n");
-    return "";
+    if (!this._rawCache.has(path)) {
+      const f = this.files.find(f => f.path === path);
+      this._rawCache.set(path, f ? f.lines.map(l => l.raw).join("\n") : "");
+    }
+    return this._rawCache.get(path);
   }
   /** Map a span of this.text to (file, start, end) inside that file.
       Null when the span crosses files or touches verbatim: neither may be

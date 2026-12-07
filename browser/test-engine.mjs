@@ -1175,6 +1175,16 @@ console.log("\nreview fixes, October 2026 (the same cases as tests/test_review_f
                                       ["paper/chapters/intro.tex", "Chapter text."]]), "paper/main.tex");
     check("inputs resolve from the main file's folder", p.text.includes("Chapter text.") && !p.missingInputs.length);
   }
+  {
+    const p = new module.TexProject(new Map([["main.tex", doc("\\input{chapters/intro}")],
+                                      ["chapters/intro.tex", "Opening words.\n% a comment\nClosing words."]]), "main.tex");
+    const raw = p.rawText("chapters/intro.tex");
+    // Every edit reads this text, so a second call must not rebuild it from the lines.
+    p.files.find(f => f.path === "chapters/intro.tex").lines.length = 0;
+    check("a file's raw text keeps its comments and is built once",
+          raw === "Opening words.\n% a comment\nClosing words." && p.rawText("chapters/intro.tex") === raw &&
+          p.rawText("chapters/missing.tex") === "", JSON.stringify(raw));
+  }
 
   // what the user drops in
   {

@@ -295,6 +295,7 @@ class TexProject:
         self._by_path: dict = {}
         self._cmd_cache: dict = {}
         self._env_cache: dict = {}
+        self._raw_cache: dict = {}
 
     # -- construction ------------------------------------------------------ #
 
@@ -542,11 +543,14 @@ class TexProject:
             self.commands("chapter", 1))
 
     def raw_text(self, path: str) -> str:
-        """The file exactly as it is on disk, rebuilt from its lines."""
-        for tf in self.files:
-            if tf.path == path:
-                return "\n".join(ln.raw for ln in tf.lines)
-        return ""
+        """The file exactly as it is on disk, rebuilt from its lines.
+
+        Every edit a rule builds reads this text, so it is joined once per file.
+        """
+        if path not in self._raw_cache:
+            self._raw_cache[path] = next(
+                ("\n".join(ln.raw for ln in tf.lines) for tf in self.files if tf.path == path), "")
+        return self._raw_cache[path]
 
     def to_file_span(self, start: int, end: int):
         """Map a span of ``self.text`` to ``(file, start, end)`` within that file.
