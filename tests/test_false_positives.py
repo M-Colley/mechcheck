@@ -777,3 +777,15 @@ def test_a_compound_used_as_a_noun_is_not_compared_with_one_used_as_a_modifier(t
     # "or" can join two modifiers, so the hyphenated compound still modifies.
     body = "We ran task time predictions first. No product predicts task-time or touch-accuracy changes."
     assert "TRM003" in fired(check(build(tmp_path, body), only=["TRM003"]))
+
+
+# --------------------------------------------------------------------------- #
+# STY003: a hyphenated word is one word
+# --------------------------------------------------------------------------- #
+
+def test_a_hyphenated_word_is_one_word_for_repeats(tmp_path):
+    body = ("The rule is opt-in in every format. Most sessions ran in in-person labs. "
+            "The plug-in in this release is new.")
+    assert "STY003" not in fired(check(build(tmp_path, body), only=["STY003"]))
+    body = "The rule is opt-in, and it runs in in every format."
+    assert "STY003" in fired(check(build(tmp_path, body), only=["STY003"]))

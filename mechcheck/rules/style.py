@@ -20,7 +20,9 @@ _TODO = re.compile(r"(?<![\w])(TODO|FIXME|XXX|TBD|HACK|REWRITE|CITATION NEEDED|\
 _TODO_NOTE = re.compile(r"(?<![\w])(todo|fixme)(?=\s*:)|(?<=\\)(todo|missingfigure)(?=\s*[\[{])",
                         re.IGNORECASE)
 
-_DOUBLE_WORD = re.compile(r"(?<![\w])([A-Za-z]{2,})\s+\1(?![\w])", re.IGNORECASE)
+#: Two equal words in a row. A hyphen joins a word to its neighbour, so "in"
+#: next to "opt-in" or "in-person" is not a repeat.
+_DOUBLE_WORD = re.compile(r"(?<![\w])(?<!\w-)([A-Za-z]{2,})\s+\1(?![\w])(?!-\w)", re.IGNORECASE)
 
 #: Maths the prose view blanks but the reader sees: ``$...$``, \(...), \[...].
 #: A command that prints between the words closes a group, which the
