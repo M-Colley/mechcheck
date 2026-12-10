@@ -14,8 +14,8 @@ import os
 import pytest
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
-SOURCES = sorted(glob.glob(os.path.join(FIXTURES, "**", "*.tex"), recursive=True)
-                 + glob.glob(os.path.join(FIXTURES, "**", "*.bib"), recursive=True))
+SOURCES = sorted(path for ext in ("tex", "bib", "md", "txt")
+                 for path in glob.glob(os.path.join(FIXTURES, "**", f"*.{ext}"), recursive=True))
 
 
 def test_there_are_fixtures():

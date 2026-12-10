@@ -1,0 +1,6 @@
+Notes on the pilot
+
+We saw the the effect twice, see https://example.com/the/the for the log.
+- a list item is not a dash
+The pilot - a short one - ran in March. Card et. al. reported it .
+The difference was 10 - 20 ms and n - 1 degrees of freedom.

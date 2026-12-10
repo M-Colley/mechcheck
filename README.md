@@ -6,7 +6,7 @@
 Mechanical checks for LaTeX theses and papers: the boring layer of review,
 automated, so supervision time goes to the argument instead of the formatting.
 
-158 rules across figures, cross-references, abbreviations, prose mechanics,
+159 rules across figures, cross-references, abbreviations, prose mechanics,
 bibliography hygiene, **bibliography verification against Crossref/OpenAlex/DBLP**,
 compile-log analysis, accessibility, anonymity, reporting conventions,
 **p-values recomputed from the test statistic**, **one name per concept**,
@@ -15,6 +15,9 @@ Overleaf, **the desk-reject screen a venue runs before review**, and per-venue
 submission requirements for twelve venues: CHI, ASSETS, AutomotiveUI, IMWUT,
 MobileHCI, UIST, CHI PLAY, Transportation Research Part F, and the machine
 learning venues NeurIPS, ICLR, CVPR and AAAI.
+
+The command line also checks Markdown and plain-text documents, such as a
+README or a study protocol: see [Markdown and plain text](#markdown-and-plain-text).
 
 **Nothing to install.** Save
 [`browser/mechcheck.html`](browser/mechcheck.html), double-click it, and drop
@@ -58,8 +61,9 @@ lookups you switch on. Setup: [docs/browser.md](docs/browser.md) and
 ### The command line
 
 mechcheck is not on PyPI yet, so pip installs it from this repository. You
-need Python 3.12 or newer and git. There are no other dependencies: the
-standard library does the parsing, the configuration and the network.
+need Python 3.12 or newer and git. pip also installs markdown-it-py and
+mdit-py-plugins, which parse Markdown. The standard library does the rest:
+the LaTeX parsing, the configuration and the network.
 
 ```bash
 pip install "git+https://github.com/M-Colley/mechcheck"
@@ -456,6 +460,56 @@ it was read and the page it was read from. `mechcheck venues` lists them.
 
 ---
 
+## Markdown and plain text
+
+```bash
+mechcheck check docs/protocol.md           # one Markdown document
+mechcheck check notes.txt                  # one plain-text document
+mechcheck check . --main README.md         # the same, named with --main
+mechcheck fix docs/protocol.md             # the unambiguous corrections, in prose only
+```
+
+The command line reads `.md`, `.markdown`, `.txt` and `.text` files as well
+as LaTeX. A document given as the path is checked on its own, and a
+`mechcheck.yaml` next to it applies. `main: docs/protocol.md` in
+`mechcheck.yaml` does the same for `mechcheck check .`.
+
+Markdown is parsed with
+[markdown-it-py](https://github.com/executablebooks/markdown-it-py) and its
+plugins for front matter, footnotes and dollar maths. Every finding keeps
+its line and column in the file.
+
+The prose rules read only the text a reader reads as prose. Code blocks,
+inline code, HTML, link targets, URLs, file paths, front matter, maths and
+tables are left out. A list marker is not a dash, and a ` - ` between two
+operands, as in `log(a) - log(b)`, is a minus sign. `mechcheck fix` rewrites
+prose only, and code, maths and table syntax stay byte for byte as they were.
+
+mechcheck runs 34 rules on Markdown and plain text. They cover abbreviations
+(ABB001 to ABB005), terminology (TRM001 to TRM005), prose mechanics (STY001,
+STY003, STY005, STY008 to STY010, STY012, STY013, STY018, STY020 to STY022),
+statistics reporting (POL004 to POL007, POL010, STA001, STA002), anonymity
+(ANON003 to ANON005), ACC004 and THE007. `mechcheck rules` marks them
+`[md, txt]`. The other rules read LaTeX markup, and `--show-skipped` lists
+them with the reason.
+
+A Markdown or plain-text document gets no venue by default, because a venue
+pack describes a LaTeX submission. `--venue chi` applies one. To silence one
+finding, put an HTML comment on its line:
+
+```markdown
+We don't skip this.  <!-- mechcheck: off STY009 -- quoted speech -->
+```
+
+STY022 reports a dash used as clause punctuation. It is off by default in
+every format, because many house styles allow such dashes. `--enable STY022`
+or `enable: [STY022]` in `mechcheck.yaml` turns it on.
+
+The browser page and the extension read LaTeX only. reStructuredText and
+Typst are not supported.
+
+---
+
 ## Everyday use
 
 ```bash
@@ -466,6 +520,8 @@ mechcheck check . --venue assets           # + ASSETS accessibility requirements
 mechcheck check . --offline                # skip the network lookups
 mechcheck check . --build-dir build        # also read the compiled PDF and log
 mechcheck check . --show-skipped           # which rules did not run, and why
+mechcheck check README.md                  # one Markdown or plain-text document
+mechcheck check . --enable STY022          # also report dashes between clauses
 mechcheck terms .                          # what this document calls things
 mechcheck explain FIG003                   # what one rule means, and why
 mechcheck rules --category accessibility   # what exists
@@ -485,6 +541,7 @@ mechcheck/            the checker
   rules/              one module per rule family, prefix per module
   venues/             venue packs (data)
   texsource.py        the LaTeX parser everything else reads through
+  mdsource.py         Markdown and plain text, read into the same views
   bibtex.py           a tolerant .bib reader
   net.py              Crossref / OpenAlex / DBLP, cached and polite
 extension/            the Chrome extension (engine.js is generated)

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from mechcheck.model import Category, Severity, rule
+from mechcheck.model import ALL_FORMATS, Category, Severity, rule
 
 #: In capitals only: "we rewrite each query" and "attackers hack the device"
 #: are English, and failed the build as unfinished work.
@@ -64,8 +64,10 @@ _CONTRACTIONS = re.compile(
 
 @rule("STY001", "Unfinished-work marker left in the text", Category.STYLE, Severity.ERROR,
       rationale="A TODO that reaches a supervisor or a reviewer costs more credibility than the missing content would have.",
-      fix="Resolve it, or move it to your issue tracker.")
+      fix="Resolve it, or move it to your issue tracker.",
+      formats=ALL_FORMATS)
 def todo_marker(ctx):
+    latex = ctx.project.format == "tex"
     for line in ctx.project.lines:
         hits = sorted([*_TODO.finditer(line.raw), *_TODO_NOTE.finditer(line.raw)], key=lambda m: m.start())
         taken = set()
@@ -76,17 +78,24 @@ def todo_marker(ctx):
             # A marker inside a comment is a private note; still worth flagging
             # before submission, but not while drafting. "%\todo{...}" is in a
             # comment even though a backslash comes right before the match.
-            comment = _comment_start(line.raw)
-            in_comment = 0 <= comment < m.start()
+            if latex:
+                comment = _comment_start(line.raw)
+                in_comment = 0 <= comment < m.start()
+                in_code = line.verbatim
+            else:
+                # Markdown: an HTML comment is the note to self, and inline
+                # code, which the code view masks, is code being shown.
+                in_comment = ctx.project.in_comment(line.offset + m.start())
+                in_code = line.verbatim or (not in_comment and line.code[m.start()] != line.raw[m.start()])
             if in_comment and ctx.config.stage == "draft":
                 continue
             # '# TODO: handle errors' in a code listing is part of the code
             # being shown; worth a look, not a failed build.
-            where = " (in a comment)" if in_comment else " (in a code listing)" if line.verbatim else ""
+            where = " (in a comment)" if in_comment else " (in a code listing)" if in_code else ""
             yield ctx.finding("STY001", f"`{m.group(m.lastindex)}` left in the source" + where,
                               file=line.file, line=line.lineno, col=m.start() + 1,
                               context=line.raw.strip()[:90],
-                              severity=Severity.INFO if line.verbatim and not in_comment
+                              severity=Severity.INFO if in_code and not in_comment
                               else ctx.config.severity_for("STY001"))
     yield from _placeholders(ctx)
 
@@ -140,11 +149,14 @@ def _placeholders(ctx):
               (_PLACEHOLDER_REF, "stands in for a citation that was never added"),
               (_PLACEHOLDER_LINK, "stands in for a link that was never added"),
               (_PLACEHOLDER_VALUE, "is a value that was never filled in"))
+    latex = ctx.project.format == "tex"
     for line in ctx.project.lines:
         if line.verbatim or not line.code.strip():
             continue
+        # Outside LaTeX, the words alone: '[link](https://...)' is a link.
+        view = line.code if latex else ctx.project.prose[line.offset:line.offset + len(line.code)]
         for pattern, what in checks:
-            for m in pattern.finditer(line.code):
+            for m in pattern.finditer(view):
                 if pattern is _PLACEHOLDER_VALUE and any(
                         a <= line.offset + m.start() < b for a, b in code_spans):
                     continue
@@ -193,7 +205,8 @@ def forced_linebreak_in_prose(ctx):
 
 @rule("STY003", "Repeated word", Category.STYLE, Severity.WARN,
       rationale="'the the' survives every spell-checker and every read-through, because the eye supplies the correct text.",
-      fix="Delete the duplicate.")
+      fix="Delete the duplicate.",
+      formats=ALL_FORMATS)
 def repeated_word(ctx):
     text = ctx.project.text
     for m in _DOUBLE_WORD.finditer(ctx.project.prose):
@@ -209,6 +222,13 @@ def repeated_word(ctx):
         # the prose view, but the reader sees it, so the words are not adjacent (#3).
         if _MATH_BETWEEN.search(between):
             continue
+        # Markdown: markup or code between the two words is masked in both
+        # views, so the file shows whether they touch. A heading and the
+        # paragraph under it, two list items or two paragraphs are separate blocks.
+        if ctx.project.format != "tex":
+            a, b = m.start(1) + len(m.group(1)), m.end() - len(m.group(1))
+            if ctx.project.source[a:b].strip() or ctx.project.crosses_block(a, b):
+                continue
         f, line, col = ctx.project.locate(m.start())
         yield ctx.finding("STY003", f"repeated word: '{m.group(0).strip()}'",
                           file=f, line=line, col=col, context=ctx.project.excerpt(m.start()),
@@ -249,15 +269,23 @@ def straight_quotes(ctx):
 
 @rule("STY005", "Space before punctuation", Category.STYLE, Severity.WARN,
       rationale="A space before a comma or full stop is a typing slip that survives into print.",
-      fix="Delete the space.")
+      fix="Delete the space.",
+      formats=ALL_FORMATS)
 def space_before_punctuation(ctx):
     # Deliberately on the code view, not the prose view: prose masks commands to
     # spaces, so "\ref{x}." would look like " ." and every citation would fire.
+    # Markdown masks inline code in the code view too, so there the line is
+    # read as written, and the word, the space and the mark must all be text.
+    latex = ctx.project.format == "tex"
+    prose = ctx.project.prose
     for line in ctx.project.lines:
         if line.verbatim:
             continue
-        for m in _SPACE_BEFORE_PUNCT_RE.finditer(line.code):
+        for m in _SPACE_BEFORE_PUNCT_RE.finditer(line.code if latex else line.raw):
             start = line.offset + m.start()
+            end = line.offset + m.end()
+            if not latex and prose[start - 1:end] != line.raw[m.start() - 1:m.end()]:
+                continue
             yield ctx.finding("STY005", f"space before '{m.group(1)}'",
                               file=line.file, line=line.lineno, col=m.start() + 1,
                               context=line.raw.strip()[:90],
@@ -300,7 +328,8 @@ def numeric_range_hyphen(ctx):
 
 @rule("STY008", "Mixed British and American spelling", Category.STYLE, Severity.WARN,
       rationale="Reviewers read inconsistent spelling as carelessness; it is also the commonest artefact of text assembled from several sources.",
-      fix="Pick one variety and apply it throughout.")
+      fix="Pick one variety and apply it throughout.",
+      formats=ALL_FORMATS)
 def mixed_spelling(ctx):
     us_hits, uk_hits = [], []
     for m in _US_UK_RE.finditer(ctx.project.prose):
@@ -329,7 +358,8 @@ def mixed_spelling(ctx):
 
 @rule("STY009", "Contraction in formal writing", Category.STYLE, Severity.INFO,
       rationale="Contractions are out of register for a thesis or an ACM paper.",
-      fix="Write the words out: don't -> do not.")
+      fix="Write the words out: don't -> do not.",
+      formats=ALL_FORMATS)
 def contractions(ctx):
     for m in _CONTRACTIONS.finditer(ctx.project.prose):
         f, line, col = ctx.project.locate(m.start())
@@ -339,7 +369,8 @@ def contractions(ctx):
 
 @rule("STY010", "Inconsistent Figure/Fig. abbreviation", Category.STYLE, Severity.INFO,
       rationale="'Figure 1' in one paragraph and 'Fig. 1' in the next is the sort of inconsistency that makes a careful reader distrust the numbers too.",
-      fix="Use one form; ACM style spells out 'Figure'.")
+      fix="Use one form; ACM style spells out 'Figure'.",
+      formats=ALL_FORMATS)
 def figure_abbreviation(ctx):
     prose = ctx.project.prose
     long_form = [m.start() for m in _FIG_LONG_RE.finditer(prose)]
@@ -369,13 +400,16 @@ def eg_ie_comma(ctx):
 
 @rule("STY012", "Very long sentence", Category.STYLE, Severity.INFO,
       rationale="Sentences beyond roughly 45 words are where a second-language reader loses the thread; the count is objective even though the fix is editorial.",
-      fix="Split it at the first 'and' or 'which'.")
+      fix="Split it at the first 'and' or 'which'.",
+      formats=ALL_FORMATS)
 def long_sentence(ctx):
     limit = int(ctx.opt("STY012", "max_words", 45) or 45)
     prose = ctx.project.prose
     # One pass, sentence by sentence. "[^.!?]{40,}[.!?]" was retried from every
     # position of a long tail with no full stop -- 43 s for a listing appendix.
-    for m in _SENTENCE_CHUNK_RE.finditer(prose):
+    # A Markdown heading or list item without a full stop ends at its block.
+    chunks = (m for a, b in ctx.project.blocks() for m in _SENTENCE_CHUNK_RE.finditer(prose, a, b))
+    for m in chunks:
         chunk = m.group(0)
         if len(chunk) <= 40 or chunk[-1] not in ".!?":
             continue
@@ -390,7 +424,8 @@ def long_sentence(ctx):
 
 @rule("STY013", "Paragraph break inside a sentence", Category.STYLE, Severity.WARN,
       rationale="A blank line ends the paragraph; when it lands mid-sentence the output silently splits in two.",
-      fix="Remove the blank line, or finish the sentence.")
+      fix="Remove the blank line, or finish the sentence.",
+      formats=ALL_FORMATS)
 def paragraph_break_mid_sentence(ctx):
     lines = ctx.project.lines
     for i, line in enumerate(lines[:-1]):
@@ -400,6 +435,11 @@ def paragraph_break_mid_sentence(ctx):
         # Blank next line = paragraph break.
         nxt = lines[i + 1]
         if nxt.file != line.file or nxt.code.strip():
+            continue
+        # Markdown and plain text: a heading, a list item or a table row ends
+        # without a full stop by design, and so does the line that introduces
+        # a code block. Only a paragraph that the next paragraph continues counts.
+        if line.kind and not _continued_paragraph(lines, i):
             continue
         stripped = code
         if stripped.endswith((".", "!", "?", ":", ";", "}", "]", "%", "\\", "-", ",")):
@@ -412,6 +452,16 @@ def paragraph_break_mid_sentence(ctx):
                           file=line.file, line=line.lineno,
                           context=stripped[-70:],
                           fix="Delete the blank line, or complete the sentence.")
+
+
+def _continued_paragraph(lines, i: int) -> bool:
+    """Is line ``i`` the end of a paragraph, with a paragraph next after the blank lines?"""
+    if lines[i].kind != "paragraph":
+        return False
+    for nxt in lines[i + 1:]:
+        if nxt.kind or nxt.code.strip():
+            return nxt.kind == "paragraph"
+    return False
 
 
 @rule("STY014", "Unescaped percent sign risk", Category.STYLE, Severity.INFO,
@@ -510,7 +560,8 @@ _NUMERAL_SENTENCE = re.compile(r"(?<![\w.,:;/\-])(\d[\d,.]*)\s+([a-z]{2,})")
 
 @rule("STY018", "Sentence begins with a numeral", Category.STYLE, Severity.INFO,
       rationale="Style guides from APA to the ACM ask that a sentence not open with digits: '12 participants ...' reads as a fragment and is easily taken for a list item.",
-      fix="Spell the number out ('Twelve participants ...') or rephrase ('A total of 12 participants ...').")
+      fix="Spell the number out ('Twelve participants ...') or rephrase ('A total of 12 participants ...').",
+      formats=ALL_FORMATS)
 def numeral_starts_sentence(ctx):
     from mechcheck.texsource import sentence_starts_at
 
@@ -572,7 +623,8 @@ _UNRESOLVED_MARKER = re.compile(r"(?<![\w?])\?\?(?!\?)|(?<![\w])\[\s*\?\s*\]")
 
 @rule("STY021", "Filler text or an unresolved-reference marker", Category.STYLE, Severity.WARN,
       rationale="'lorem ipsum' and a bare '??' reach a reviewer as an unfinished manuscript. The compile log reports '??' only once the document has been built twice, and nobody reads that log; typed into the source it is never reported at all.",
-      fix="Write the sentence, or resolve the cross-reference.")
+      fix="Write the sentence, or resolve the cross-reference.",
+      formats=ALL_FORMATS)
 def filler_text(ctx):
     prose = ctx.project.prose
     for m in _FILLER.finditer(prose):
@@ -590,10 +642,147 @@ def filler_text(ctx):
 
 @rule("STY020", "'et al.' mistyped", Category.STYLE, Severity.WARN,
       rationale="'et al.' abbreviates 'et alii': no period after 'et', one after 'al'. The variants are the kind of slip a reviewer notices in the first paragraph and holds against the rest.",
-      fix="Write 'et al.' -- or let \\citet{...} produce it.")
+      fix="Write 'et al.' -- or let \\citet{...} produce it.",
+      formats=ALL_FORMATS)
 def malformed_et_al(ctx):
     for m in _ET_AL.finditer(ctx.project.prose):
         f, line, col = ctx.project.locate(m.start())
         yield ctx.finding("STY020", f"'{m.group(0)}' should be 'et al.'",
                           file=f, line=line, col=col, context=ctx.project.excerpt(m.start()),
                           edit=ctx.edit_span(m.start(), m.end(), "et al.", f"{m.group(0)} -> et al."))
+
+
+#: An em dash; three hyphens (LaTeX's em dash); an en dash; two hyphens
+#: (LaTeX's en dash); a hyphen. Longer runs are rules and table syntax.
+_DASH = re.compile("—|–|(?<!-)(?:---|--|-)(?!-)")
+#: Characters that make a token a formula rather than a word.
+_MATHY = re.compile(r"[_^*/=+<>$²³]")
+_CALL = re.compile(r"[A-Za-z_]\w*\(")
+_NUMBER = re.compile(r"[(\[]?\.?\d")
+_LINK_TARGET = re.compile(r"\]\([^)]*\)$")
+_SPACE = " \t~"
+
+
+def _token_before(raw: str, i: int):
+    """The whitespace-free token that ends before ``raw[i]``, and where it starts."""
+    j = i
+    while j > 0 and raw[j - 1] in _SPACE:
+        j -= 1
+    k = j
+    while k > 0 and not raw[k - 1].isspace():
+        k -= 1
+    return raw[k:j], k, j
+
+
+def _token_after(raw: str, i: int):
+    """The whitespace-free token that starts after ``raw[i - 1]``, and where."""
+    j = i
+    while j < len(raw) and raw[j] in _SPACE:
+        j += 1
+    k = j
+    while k < len(raw) and not raw[k].isspace():
+        k += 1
+    return raw[j:k], j, k
+
+
+def _core(token: str) -> str:
+    """A token without emphasis markers, a link target or the punctuation around it."""
+    token = _LINK_TARGET.sub("]", token)
+    return token.strip("*_~`[](){}.,;:!?\"'")
+
+
+def _in_formula_group(raw: str, a: int, b: int) -> bool:
+    """Is ``raw[a:b]`` inside brackets that belong to a formula?
+
+    'mean((predicted - observed)^2)': the brackets follow a function name or
+    another bracket, or a power follows them. A parenthetical remark in a
+    sentence has neither.
+    """
+    depth, p = 0, a - 1
+    while p >= 0 and raw[p] != "\n":
+        if raw[p] == ")":
+            depth += 1
+        elif raw[p] == "(":
+            if depth == 0:
+                break
+            depth -= 1
+        p -= 1
+    if p < 0 or raw[p] != "(":
+        return False
+    if p > 0 and (raw[p - 1].isalnum() or raw[p - 1] in "_("):
+        return True
+    depth, q = 0, b
+    while q < len(raw) and raw[q] != "\n":
+        if raw[q] == "(":
+            depth += 1
+        elif raw[q] == ")":
+            if depth == 0:
+                return raw[q + 1:q + 2] in ("^", "²", "³")
+            depth -= 1
+        q += 1
+    return False
+
+
+def _closes_call(raw: str, end: int) -> bool:
+    """Does the ')' just before ``end`` close a function call such as 'log(x)'?"""
+    depth, p = 0, end - 1
+    while p >= 0 and raw[p] != "\n":
+        if raw[p] == ")":
+            depth += 1
+        elif raw[p] == "(":
+            depth -= 1
+            if depth == 0:
+                return p > 0 and (raw[p - 1].isalnum() or raw[p - 1] in "_(")
+        p -= 1
+    return False
+
+
+def _between_operands(raw: str, code: str, a: int, b: int) -> bool:
+    """Is the spaced dash at ``raw[a:b]`` a minus sign or a range, not punctuation?"""
+    left, la, lb = _token_before(raw, a)
+    right, ra, rb = _token_after(raw, b)
+    if not left or not right:
+        return True     # a list marker, or a line that breaks at the dash
+    # Inline code reads as a word beside a word: '`--offline` - skip the
+    # network'. Code on both sides is an operator between two expressions.
+    left_code, right_code = code[la:lb] != raw[la:lb], code[ra:rb] != raw[ra:rb]
+    if left_code and right_code:
+        return True
+    lcore = "code" if left_code else _core(left)
+    rcore = "code" if right_code else _core(right)
+    if (not left_code and left[-1].isdigit()) or (not right_code and _NUMBER.match(right)):
+        return True     # '10 - 20', 'n - 1'
+    if not left_code and left.endswith(")") and _closes_call(raw, lb):
+        return True     # 'log(time_s) - log(predicted)'
+    if not right_code and _CALL.match(right):
+        return True
+    if _MATHY.search(lcore) or _MATHY.search(rcore):
+        return True     # 'time_s - 1', 'x^2 - y'
+    if len(lcore) == 1 and len(rcore) == 1 and lcore.isalpha() and rcore.isalpha():
+        return True     # 'a - b'
+    return _in_formula_group(raw, a, b)
+
+
+@rule("STY022", "Dash used as clause punctuation", Category.STYLE, Severity.WARN,
+      rationale="Some house styles allow no dash between clauses: a comma, a colon, parentheses or a full stop say how the clauses relate. A spaced hyphen typed as a dash prints as a hyphen in every style. Hyphens inside words, ranges such as 1--13 and minus signs are not reported.",
+      fix="Rewrite with a comma, a colon, parentheses or two sentences.",
+      formats=ALL_FORMATS, opt_in=True)
+def clause_dash(ctx):
+    project = ctx.project
+    prose, raw, code = project.prose, project.source, project.text
+    for m in _DASH.finditer(prose):
+        dash = m.group(0)
+        a, b = m.start(), m.end()
+        if dash in ("—", "---"):
+            what = "em dash" if dash == "—" else "'---' (an em dash)"
+        else:
+            # Only a dash with space on both sides separates clauses;
+            # 'within-subjects', 'Mann--Whitney' and '1--13' are words and ranges.
+            if not (a > 0 and raw[a - 1] in _SPACE and b < len(raw) and raw[b] in _SPACE):
+                continue
+            if _between_operands(raw, code, a, b):
+                continue
+            what = {"-": "spaced hyphen", "--": "spaced '--' (an en dash)"}.get(dash, "spaced en dash")
+        f, line, col = project.locate(a)
+        yield ctx.finding("STY022", f"{what} used as punctuation",
+                          file=f, line=line, col=col, context=project.excerpt(a))

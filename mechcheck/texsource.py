@@ -11,8 +11,9 @@ from __future__ import annotations
 import os
 import re
 from bisect import bisect_right
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Iterable
+from itertools import pairwise
 
 # Environments whose body must not be parsed as LaTeX at all.
 VERBATIM_ENVS = {
@@ -131,6 +132,9 @@ class SourceLine:
     offset: int = 0
     #: offset of the same character inside its own file's raw text
     file_offset: int = 0
+    #: Markdown and plain text only: the block the line belongs to
+    #: ("paragraph", "list", "heading", "table", "code", ...). Empty for LaTeX.
+    kind: str = ""
 
 
 @dataclass
@@ -281,6 +285,16 @@ def _end_of(env: str):
 class TexProject:
     """A flattened, comment-stripped view of a multi-file LaTeX project."""
 
+    #: Which rules apply; see ``RuleMeta.formats``. mdsource.TextProject
+    #: reads Markdown and plain text into the same views.
+    format = "tex"
+    #: Offsets of headings in ``text``. LaTeX headings are commands, which
+    #: the rules find themselves.
+    heading_spans: tuple = ()
+    #: Offsets in ``text`` where a Markdown or plain-text block starts,
+    #: sorted. No sentence runs across one. LaTeX has none.
+    block_starts: tuple = ()
+
     def __init__(self, root: str, main: str) -> None:
         self.root = os.path.abspath(root)
         self.main = main
@@ -296,12 +310,13 @@ class TexProject:
         self._cmd_cache: dict = {}
         self._env_cache: dict = {}
         self._raw_cache: dict = {}
+        self._source: str | None = None
 
     # -- construction ------------------------------------------------------ #
 
     @classmethod
     def load(cls, root: str, main: str | None = None, encoding: str = "utf-8",
-             ignore=None) -> "TexProject":
+             ignore=None) -> TexProject:
         root = os.path.abspath(root)
         main = main or find_main_document(root, ignore) or "main.tex"
         proj = cls(root, main)
@@ -551,6 +566,28 @@ class TexProject:
             self._raw_cache[path] = next(
                 ("\n".join(ln.raw for ln in tf.lines) for tf in self.files if tf.path == path), "")
         return self._raw_cache[path]
+
+    @property
+    def source(self) -> str:
+        """The lines as written, joined like ``text``: same length, same offsets.
+
+        Masking leaves spaces where markup was, so a rule that asks whether
+        two characters are really adjacent reads this view.
+        """
+        if self._source is None:
+            self._source = "\n".join(ln.raw for ln in self.lines)
+        return self._source
+
+    def blocks(self) -> list:
+        """Spans of ``prose`` that no sentence crosses. LaTeX gives one span."""
+        n = len(self.prose)
+        edges = [0, *(s for s in self.block_starts if 0 < s < n), n]
+        return list(pairwise(edges))
+
+    def crosses_block(self, start: int, end: int) -> bool:
+        """Does a block start in ``(start, end]``?"""
+        i = bisect_right(self.block_starts, start)
+        return i < len(self.block_starts) and self.block_starts[i] <= end
 
     def to_file_span(self, start: int, end: int):
         """Map a span of ``self.text`` to ``(file, start, end)`` within that file.
@@ -812,8 +849,7 @@ def build_prose_view(text: str) -> str:
         a = max(0, a)
         b = min(n, b)
         if a <= cur_b:
-            if b > cur_b:
-                cur_b = b
+            cur_b = max(cur_b, b)
         else:
             if prev < cur_a:
                 pieces.append(text[prev:cur_a])

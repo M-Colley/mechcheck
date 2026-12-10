@@ -8,7 +8,7 @@ broke, which is why nobody noticed.
 
 There is no build step that could derive one from the others -- the
 extension is loaded unpacked from the repository, and the package must
-install with no dependencies -- so the agreement is asserted instead.
+install without build plugins -- so the agreement is asserted instead.
 """
 
 from __future__ import annotations

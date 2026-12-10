@@ -21,11 +21,19 @@ import time
 from dataclasses import dataclass, field
 
 from mechcheck.config import Config
+from mechcheck.mdsource import FORMAT_NAMES, load_project
 from mechcheck.model import REGISTRY, Finding, RuleContext, Severity
 from mechcheck.texsource import TexProject
 
 _SUPPRESS = re.compile(
     r"%\s*mechcheck:\s*(?P<scope>off-file|off-next|off)\b(?P<rules>[^-\n]*)(?:--\s*(?P<reason>.*))?",
+    re.IGNORECASE,
+)
+
+#: Markdown and plain text have no % comments: the same line, in an HTML comment.
+_SUPPRESS_HTML = re.compile(
+    r"<!--\s*mechcheck:\s*(?P<scope>off-file|off-next|off)\b(?P<rules>[^-\n]*)"
+    r"(?:--\s*(?P<reason>.*?))?\s*-->",
     re.IGNORECASE,
 )
 
@@ -92,10 +100,12 @@ class RunResult:
 
 def collect_suppressions(project: TexProject) -> list:
     out = []
+    latex = getattr(project, "format", "tex") == "tex"
+    pattern, marker = (_SUPPRESS, "%") if latex else (_SUPPRESS_HTML, "<!--")
     for line in project.lines:
-        if "%" not in line.raw:
+        if marker not in line.raw:
             continue
-        m = _SUPPRESS.search(line.raw)
+        m = pattern.search(line.raw)
         if not m:
             continue
         raw_rules = (m.group("rules") or "").replace(",", " ").split()
@@ -130,8 +140,9 @@ def run(root: str, config: Config, only=None, offline: bool = False,
         build_dir: str | None = None, baseline: str | None = None,
         main: str | None = None) -> RunResult:
     started = time.time()
-    project = TexProject.load(root, main or config.data.get("main"), ignore=config.ignores)
+    project = load_project(root, main or config.data.get("main"), ignore=config.ignores)
     result = RunResult(project=project, config=config)
+    fmt = getattr(project, "format", "tex")
 
     log_text, pdf_path = _find_build_outputs(root, build_dir, project)
     ctx = RuleContext(project=project, config=config, root=os.path.abspath(root),
@@ -143,8 +154,12 @@ def run(root: str, config: Config, only=None, offline: bool = False,
         meta = rule.meta
         if only_set and meta.id not in only_set:
             continue
-        if not only_set and not config.enabled(meta.id):
-            result.skipped[meta.id] = "disabled by configuration"
+        if fmt not in meta.formats:
+            result.skipped[meta.id] = f"reads LaTeX markup; this is a {FORMAT_NAMES.get(fmt, fmt)} document"
+            continue
+        if not only_set and not config.enabled(meta.id, default=not meta.opt_in):
+            result.skipped[meta.id] = (f"off unless enabled (enable: [{meta.id}] or --enable {meta.id})"
+                                       if meta.opt_in else "disabled by configuration")
             continue
         if meta.online and offline:
             result.skipped[meta.id] = "needs network (--offline)"

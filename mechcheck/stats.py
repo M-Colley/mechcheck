@@ -1,7 +1,7 @@
 """The distribution functions needed to recompute a reported p-value.
 
-Standard library only, like the rest of this package: ``pip install
-mechcheck`` has to work on a bare runner, and a checker that needs SciPy to
+Standard library only: ``pip install mechcheck`` has to work on a bare
+runner, and a checker that needs SciPy to
 read a LaTeX file is a checker nobody installs. What is here is the classic
 pair of series-and-continued-fraction expansions -- the regularised
 incomplete beta and the regularised incomplete gamma -- which between them

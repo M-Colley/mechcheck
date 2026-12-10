@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from mechcheck.model import Category, Severity, rule
+from mechcheck.model import ALL_FORMATS, Category, Severity, rule
 
 _DECLARATION = re.compile(
     r"(eigenst[äa]ndigkeitserkl[äa]rung|selbst[äa]ndigkeitserkl[äa]rung|"
@@ -169,7 +169,8 @@ def chapter_without_preamble(ctx):
 @rule("THE007", "Mixed languages in the running text", Category.LANGUAGE, Severity.INFO,
       applies_to="thesis",
       rationale="A thesis written in English with German paragraphs left in (or the reverse) usually means text was reused without translation.",
-      fix="Translate the stray passages.")
+      fix="Translate the stray passages.",
+      formats=ALL_FORMATS)
 def mixed_language(ctx):
     if not _is_thesis(ctx):
         return

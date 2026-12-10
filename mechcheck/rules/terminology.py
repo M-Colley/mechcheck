@@ -37,7 +37,7 @@ import functools
 import re
 from collections import defaultdict
 
-from mechcheck.model import Category, Severity, rule
+from mechcheck.model import ALL_FORMATS, Category, Severity, rule
 
 #: Groups shipped by default. Deliberately short: a synonym list is a claim
 #: about a field, and the useful ones are local to a group. These are the
@@ -88,7 +88,7 @@ def _variant_pattern(variant: str) -> str:
 
 
 @functools.lru_cache(maxsize=64)
-def _compiled_cached(variants: tuple) -> "re.Pattern":
+def _compiled_cached(variants: tuple) -> re.Pattern:
     # Longest first: "self-driving vehicle" must win over "self-driving car"
     # where both could start at the same place, and alternation is greedy in
     # order, not by length.
@@ -101,7 +101,7 @@ def _compiled_cached(variants: tuple) -> "re.Pattern":
     return re.compile(r"(?<![\w-])(?:" + body + r")(?![\w-])", re.IGNORECASE)
 
 
-def _compiled(variants) -> "re.Pattern":
+def _compiled(variants) -> re.Pattern:
     return _compiled_cached(tuple(variants))
 
 
@@ -179,7 +179,8 @@ def _majority(hits: dict):
 
 @rule("TRM001", "Two names for one concept", Category.TERMINOLOGY, Severity.INFO,
       rationale="A reader who meets two names for one thing has to work out whether they are the same thing, and an examiner who decides they are not has found an inconsistency you did not intend.",
-      fix="Pick one name and use it throughout. Writing it into mechcheck.yaml under `terminology: prefer/over` turns this into a checked -- and automatically corrected -- house rule.")
+      fix="Pick one name and use it throughout. Writing it into mechcheck.yaml under `terminology: prefer/over` turns this into a checked -- and automatically corrected -- house rule.",
+      formats=ALL_FORMATS)
 def mixed_terms(ctx):
     for group in occurrences(ctx):
         # A group with a preferred term is TRM002's: it can say which one is
@@ -255,7 +256,8 @@ def _carry_the_article(text: str, start: int, replacement: str):
 
 @rule("TRM002", "Term is not the one this project uses", Category.TERMINOLOGY, Severity.WARN,
       rationale="Once a group has settled on a word, a document that uses a different one costs every later reader the same moment of doubt -- and unlike a house style nobody wrote down, this one is written down.",
-      fix="Use the term named in mechcheck.yaml. `mechcheck fix .` makes the substitution for you.")
+      fix="Use the term named in mechcheck.yaml. `mechcheck fix .` makes the substitution for you.",
+      formats=ALL_FORMATS)
 def wrong_term(ctx):
     for group in occurrences(ctx):
         prefer = group["prefer"]
@@ -310,7 +312,8 @@ def _attributive(prose: str, end: int) -> bool:
 
 @rule("TRM003", "One term spelled two ways", Category.TERMINOLOGY, Severity.INFO,
       rationale="'eye-tracking' and 'eye tracking' in one document is the commonest inconsistency in a thesis and the easiest to miss, because both readings are correct English and the eye supplies whichever it expects.",
-      fix="Choose one spelling. Hyphenate it consistently, or close it up consistently.")
+      fix="Choose one spelling. Hyphenate it consistently, or close it up consistently.",
+      formats=ALL_FORMATS)
 def mixed_hyphenation(ctx):
     prose = ctx.project.prose
     words = _words(ctx)
@@ -382,7 +385,7 @@ def _title_spans(ctx) -> list:
     cached = ctx.cache.get("terminology_title_spans")
     if cached is not None:
         return cached
-    spans = []
+    spans = list(ctx.project.heading_spans)    # Markdown headings
     for name in ("section", "subsection", "subsubsection", "chapter", "part",
                  "paragraph", "title", "caption", "subcaption", "Description",
                  "keywords", "author", "institution", "affiliation"):
@@ -415,7 +418,8 @@ def _in_capitalised_run(prose: str, start: int, end: int) -> bool:
 @rule("TRM004", "One term, capitalised in some places and not others",
       Category.TERMINOLOGY, Severity.INFO,
       rationale="'the Participants completed' and 'the participants completed' in one document reads as two different decisions, and in a table of contents or a list of figures the inconsistency is on show.",
-      fix="Capitalise a term mid-sentence only if it is a proper noun. Pick one and apply it throughout.")
+      fix="Capitalise a term mid-sentence only if it is a proper noun. Pick one and apply it throughout.",
+      formats=ALL_FORMATS)
 def mixed_capitalisation(ctx):
     # German capitalises every noun, so the comparison means nothing there.
     if not ctx.config.language.lower().startswith("en"):
@@ -468,7 +472,8 @@ def mixed_capitalisation(ctx):
 @rule("TRM005", "Expansion still written out after the abbreviation was introduced",
       Category.TERMINOLOGY, Severity.INFO,
       rationale="Introducing an abbreviation is a promise to use it. Writing 'Automated Driving System' out a dozen more times makes the reader carry both forms and leaves the definition looking pointless.",
-      fix="Use the abbreviation after the first definition, or drop the abbreviation and keep writing the term in full.")
+      fix="Use the abbreviation after the first definition, or drop the abbreviation and keep writing the term in full.",
+      formats=ALL_FORMATS)
 def expansion_repeated(ctx):
     from mechcheck.rules.abbrev import _acronym_uses, _definitions, _managed_by_package
 

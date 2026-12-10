@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from mechcheck.model import Category, Severity, rule
+from mechcheck.model import ALL_FORMATS, Category, Severity, rule
 
 _STUDY_SIGNALS = re.compile(
     r"\b(participants?|subjects?|respondents?|interviewe(?:e|es)|we recruited|"
@@ -108,7 +108,8 @@ def data_availability(ctx):
 
 @rule("POL004", "Participants described without demographics", Category.POLICY, Severity.INFO,
       rationale="Reviewers expect N, age (M/SD) and relevant characteristics; missing them is a predictable revision request.",
-      fix="Report N, age M/SD, gender distribution and compensation.")
+      fix="Report N, age M/SD, gender distribution and compensation.",
+      formats=ALL_FORMATS)
 def participant_demographics(ctx):
     if not _has_study(ctx):
         return
@@ -123,7 +124,8 @@ def participant_demographics(ctx):
 
 @rule("POL005", "Significance reported without an exact p value", Category.POLICY, Severity.INFO,
       rationale="APA style asks for exact p values; a bare 'p < .05' hides how strong the evidence actually is.",
-      fix="Report the exact value, e.g. p = .032 (use p < .001 only below that threshold).")
+      fix="Report the exact value, e.g. p = .032 (use p < .001 only below that threshold).",
+      formats=ALL_FORMATS)
 def bare_p_value(ctx):
     for m in _BARE_P.finditer(ctx.project.prose):
         f, line, col = ctx.project.locate(m.start())
@@ -133,7 +135,8 @@ def bare_p_value(ctx):
 
 @rule("POL006", "Test statistic without degrees of freedom", Category.POLICY, Severity.INFO,
       rationale="F, t and chi-square are uninterpretable without their degrees of freedom.",
-      fix="Write F(2, 46) = 4.71 rather than F = 4.71.")
+      fix="Write F(2, 46) = 4.71 rather than F = 4.71.",
+      formats=ALL_FORMATS)
 def missing_degrees_of_freedom(ctx):
     prose = ctx.project.prose
     for m in _TEST_STAT.finditer(prose):
@@ -149,7 +152,8 @@ def missing_degrees_of_freedom(ctx):
 
 @rule("POL007", "Significant result without an effect size", Category.POLICY, Severity.INFO,
       rationale="A p value says whether an effect exists; only an effect size says whether it matters. Most HCI venues expect both.",
-      fix="Report an effect size next to the test (eta squared, Cohen's d, r).")
+      fix="Report an effect size next to the test (eta squared, Cohen's d, r).",
+      formats=ALL_FORMATS)
 def missing_effect_size(ctx):
     prose = ctx.project.prose
     window = int(ctx.opt("POL007", "window_chars", 320) or 320)
@@ -352,7 +356,8 @@ _PARTICIPANT_COUNT = re.compile(
 
 @rule("POL010", "Study without a stated number of participants", Category.POLICY, Severity.INFO,
       rationale="N is the first number a reviewer looks for and the one every statistic depends on; a study section that never states it reads as unfinished.",
-      fix="State the sample size where the participants are introduced: 'We recruited 24 participants (N = 24) ...'.")
+      fix="State the sample size where the participants are introduced: 'We recruited 24 participants (N = 24) ...'.",
+      formats=ALL_FORMATS)
 def participant_count(ctx):
     if not _has_study(ctx):
         return

@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
-from mechcheck.model import Category, Severity, rule
+from mechcheck.model import ALL_FORMATS, Category, Severity, rule
 
 #: Written out in full, these are never "abbreviations a reader must be taught".
 #: Names of technologies, formats and standards. These function as proper
@@ -54,12 +54,12 @@ _TECHNOLOGY = {
 COMMON = {
     "AI", "API", "CPU", "GPU", "CSV", "PDF", "HTML", "HTTP", "HTTPS", "URL", "USB",
     "RAM", "ROM", "OS", "PC", "ID", "IT", "UK", "USA", "US", "EU", "GDPR", "ISO",
-    "IEEE", "ACM", "CHI", "DOI", "FAQ", "GPS", "LED", "PIN", "RGB", "SQL", "XML",
+    "IEEE", "ACM", "CHI", "DOI", "FAQ", "README", "GPS", "LED", "PIN", "RGB", "SQL", "XML",
     "JSON", "YAML", "OK", "TV", "3D", "2D", "1D", "AM", "PM", "CI", "CD", "IRB",
     "ANOVA", "SD", "SE", "CI95", "RQ", "H1", "H2", "H3", "LLM", "ML", "DL", "NLP",
     # widely understood in HCI and computing writing
     "NASA", "HCI", "VR", "AR", "XR", "MR", "UI", "UX", "HMD", "GB", "MB",
-    "TB", "KB", "HZ", "FPS", "SUS", "TLX", "IQR", "SPSS", "PDF", "DOI",
+    "TB", "KB", "HZ", "FPS", "SUS", "TLX", "IQR", "SPSS", "DOI",
     # editing markers, reported by STY001 instead
     "TODO", "FIXME", "XXX", "TBD", "HACK", "NOTE",
 } | _TECHNOLOGY
@@ -166,7 +166,8 @@ def _initials_match(initials: str, acronym: str) -> bool:
 
 @rule("ABB001", "Abbreviation introduced more than once", Category.LANGUAGE, Severity.WARN,
       rationale="An abbreviation is taught once, at first use. A second 'Automated Driving System (ADS)' fifty pages later tells the reader you lost track of your own document.",
-      fix="Keep the first definition, delete the later ones.")
+      fix="Keep the first definition, delete the later ones.",
+      formats=ALL_FORMATS)
 def redefined_abbreviation(ctx):
     if _managed_by_package(ctx):
         return
@@ -208,7 +209,8 @@ def _acronym_uses(ctx) -> dict:
 
 @rule("ABB002", "Abbreviation used before it is introduced", Category.LANGUAGE, Severity.WARN,
       rationale="A reader meeting 'ADS' before its expansion has to guess or search.",
-      fix="Move the definition to the first use, or expand it there.")
+      fix="Move the definition to the first use, or expand it there.",
+      formats=ALL_FORMATS)
 def used_before_defined(ctx):
     if _managed_by_package(ctx):
         return
@@ -236,7 +238,8 @@ def used_before_defined(ctx):
 
 @rule("ABB003", "Abbreviation introduced but never used", Category.LANGUAGE, Severity.INFO,
       rationale="Introducing an abbreviation you then never use costs the reader effort for nothing.",
-      fix="Drop the parenthesised abbreviation and keep writing the term in full.")
+      fix="Drop the parenthesised abbreviation and keep writing the term in full.",
+      formats=ALL_FORMATS)
 def defined_but_unused(ctx):
     if _managed_by_package(ctx):
         return
@@ -257,7 +260,8 @@ def defined_but_unused(ctx):
 
 @rule("ABB004", "Abbreviation used without ever being introduced", Category.LANGUAGE, Severity.INFO,
       rationale="Field-specific abbreviations that were never expanded are the commonest reason an outside examiner stumbles.",
-      fix="Expand it at first use, or add it to the ignore list in mechcheck.yaml if it is genuinely common knowledge.")
+      fix="Expand it at first use, or add it to the ignore list in mechcheck.yaml if it is genuinely common knowledge.",
+      formats=ALL_FORMATS)
 def used_never_defined(ctx):
     if _managed_by_package(ctx):
         return
@@ -280,7 +284,8 @@ def used_never_defined(ctx):
 
 @rule("ABB005", "Same abbreviation, different expansions", Category.LANGUAGE, Severity.WARN,
       rationale="Two expansions of one abbreviation means either a typo or two different concepts sharing a name.",
-      fix="Settle on one expansion, or rename one of the concepts.")
+      fix="Settle on one expansion, or rename one of the concepts.",
+      formats=ALL_FORMATS)
 def inconsistent_expansion(ctx):
     if _managed_by_package(ctx):
         return
