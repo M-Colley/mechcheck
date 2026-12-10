@@ -2684,7 +2684,7 @@ rule({ id:"REF009", title:"Author name written out before \\cite", cat:"crossref
 
 /* ---- ABB: abbreviations ---- */
 const ABB_COMMON = new Set(["AI","API","CPU","GPU","CSV","PDF","HTML","HTTP","HTTPS","URL","USB","RAM","ROM",
-  "OS","PC","ID","IT","UK","USA","US","EU","GDPR","ISO","IEEE","ACM","CHI","DOI","FAQ","GPS","LED","PIN","RGB",
+  "OS","PC","ID","IT","UK","USA","US","EU","GDPR","ISO","IEEE","ACM","CHI","DOI","FAQ","README","GPS","LED","PIN","RGB",
   "SQL","XML","JSON","YAML","OK","TV","3D","2D","1D","AM","PM","CI","CD","IRB","ANOVA","SD","SE","RQ","LLM",
   "ML","DL","NLP","TODO","FIXME","XXX","TBD","HACK","NOTE",
   "NASA","HCI","VR","AR","XR","MR","UI","UX","HMD","GB","MB","TB","KB",
@@ -2709,6 +2709,9 @@ const ABB_COMMON = new Set(["AI","API","CPU","GPU","CSV","PDF","HTML","HTTP","HT
 // Unicode letter and digit in Python. [\p{L}\p{N}_] matches what Python's \w does.
 const ABB_DEF = /((?:[A-Z][\p{L}\p{N}_-]*|of|the|for|and|in|on|to|a|an)(?:[ -](?:[A-Za-z][\p{L}\p{N}_-]*|of|the|for|and|in|on|to|a|an)){0,7})\s*\(([A-Z][A-Za-z]{1,9}s?)\)/gu;
 const ABB_USE = /(?<![\p{L}\p{N}_\\])([A-Z]{2,9})(?:s|es)?(?![\p{L}\p{N}_])/gu;
+/* A Creative Commons licence name: 'CC BY 4.0', 'CC BY-NC-SA'. Its parts
+   name licence terms, which a reader does not need expanded. */
+const ABB_CC_LICENCE = /(?<![\p{L}\p{N}_-])CC[ \t~-]+(?:BY|NC|ND|SA)(?:[ \t~-]+(?:BY|NC|ND|SA))*(?![\p{L}\p{N}_-])/gu;
 const NOT_ACRONYM = /^(?:[IVXLCDM]+|[A-Z]|\d+[A-Z]*|[A-Z]{2}\d+)$/;
 // Where a CamelCase word divides: between a lower-case letter or digit and a
 // capital ("Open|Street|Map"), and before the last capital of a run that
@@ -2797,9 +2800,13 @@ rule({ id:"ABB001", title:"Abbreviation introduced more than once", cat:"languag
 function abbUses(ctx) {
   if (ctx.cache.abbUses) return ctx.cache.abbUses;
   const uses = new Map();
+  const prose = ctx.project.prose;
+  const licences = [...prose.matchAll(ABB_CC_LICENCE)].map(l => [l.index, l.index + l[0].length]);
   ABB_USE.lastIndex = 0;
   let m;
-  while ((m = ABB_USE.exec(ctx.project.prose)) !== null) {
+  while ((m = ABB_USE.exec(prose)) !== null) {
+    const at = m.index;
+    if (licences.some(([a, b]) => a <= at && at < b)) continue;
     const k = m[1].toUpperCase();
     if (!uses.has(k)) uses.set(k, []);
     uses.get(k).push(m.index);
@@ -2904,6 +2911,7 @@ function buildUsUkMatcher() {
   return { re: new RegExp("(?<![\\p{L}\\p{N}_])(?:" + branches.join("|") + ")", "giu"), byStem };
 }
 const US_UK_MATCHER = buildUsUkMatcher();
+const STY_CAMEL_CASE = /[a-z][A-Z]/;
 const STY_QUOTE_RE = /(?<![\\=])"/g;
 const STY_SPACE_PUNCT_RE = /(?<=[\p{L}\p{N}_)\}])[ \t]+([,.;:!?])(?=[ \t]|$)/gu;
 const STY_CITE_GLUE_RE = /[A-Za-z0-9)]\\(cite|citep|citet|autocite|parencite)\b/g;
@@ -3092,6 +3100,8 @@ rule({ id:"STY008", title:"Mixed British and American spelling", cat:"style", se
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(ctx.project.prose)) !== null) {
+      // 'ColorAide' and 'LicenseManager' are names, not spelling choices.
+      if (STY_CAMEL_CASE.test(m[0])) continue;
       const word = m[0].toLowerCase();
       for (const [stem, [side, alt]] of byStem) {
         if (word.startsWith(stem)) {
@@ -5190,10 +5200,28 @@ rule({ id:"TRM002", title:"Term is not the one this project uses", cat:"terminol
 const TERM_WORD = /(?<![\p{L}\p{N}_-])([A-Za-z]{2,})(?![\p{L}\p{N}_-])/gu;
 const TERM_HYPHENATED = /(?<![\p{L}\p{N}_-])([A-Za-z]{3,})-([A-Za-z]{3,})(?![\p{L}\p{N}_-])/gu;
 
+/* Words that cannot be the noun a compound modifies: "the target size that
+   reaches" uses the compound as a noun. Coordinators (and, or, nor, but, yet)
+   are not listed: they can join two modifiers, as in "task-time or
+   touch-accuracy changes". */
+const TERM_FUNCTION_WORDS = new Set(`a about above across after against all along also although am among an any are
+  around as at be because been before being below between both by can could did do
+  does during each either every for from had has have he her his how if in into is it
+  its may might must neither no not of on onto our over per she should since so than
+  that the their them then there these they this those though through to too toward
+  towards under unless until upon us via was we were what when where whereas whether
+  which while who whom whose will with within without would you your`.split(/\s+/));
+
 /* English hyphenates a compound that modifies the following noun and leaves
    it open otherwise, so "a real-time system" and "runs in real time" are both
-   correct. Only occurrences in the same position can be compared. */
-const attributive = (prose, end) => /^[A-Za-z]{2,}/.test(prose.slice(end, end + 40).replace(/^[ \n]+/, ""));
+   correct. Only occurrences in the same position can be compared. A compound
+   before a function word is a noun ("the target size that ..."), and one
+   before any other word is taken to modify it. */
+const termPosition = (prose, end) => {
+  const m = /^[ \n]*([A-Za-z]{2,})/.exec(prose.slice(end, end + 40));
+  if (!m) return null;
+  return TERM_FUNCTION_WORDS.has(m[1].toLowerCase()) ? "function" : "attributive";
+};
 
 rule({ id:"TRM003", title:"One term spelled two ways", cat:"terminology", sev:SEV.info,
   why:"'eye-tracking' and 'eye tracking' in one document is the commonest inconsistency in a thesis and the easiest to miss, because both readings are correct English and the eye supplies whichever it expects.",
@@ -5240,10 +5268,15 @@ rule({ id:"TRM003", title:"One term spelled two ways", cat:"terminology", sev:SE
       // Hyphen against open, with no closed form in play, is the one case
       // English grammar can explain. Compare only like positions.
       if (!closed.length) {
-        const h = forms[`${a}-${b}`].filter(s => attributive(prose, s[1]));
-        const o = forms[`${a} ${b}`].filter(s => attributive(prose, s[1]));
-        if (!h.length || !o.length) continue;
-        present = { [`${a}-${b}`]: h, [`${a} ${b}`]: o };
+        const hy = `${a}-${b}`, sp = `${a} ${b}`;
+        let same = null;
+        for (const place of ["attributive", "function"]) {
+          const h = forms[hy].filter(s => termPosition(prose, s[1]) === place);
+          const o = forms[sp].filter(s => termPosition(prose, s[1]) === place);
+          if (h.length && o.length) { same = { [hy]: h, [sp]: o }; break; }
+        }
+        if (!same) continue;
+        present = same;
       }
       const entries = Object.entries(present).sort(([x], [y]) => x < y ? -1 : x > y ? 1 : 0);
       let best = entries[0][0];

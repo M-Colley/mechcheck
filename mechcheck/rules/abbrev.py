@@ -74,6 +74,10 @@ _DEFINITION = re.compile(
 
 _ACRONYM_USE = re.compile(r"(?<![\w\\])([A-Z]{2,9})(s|es)?(?![\w])")
 
+#: A Creative Commons licence name: 'CC BY 4.0', 'CC BY-NC-SA'. Its parts
+#: name licence terms, which a reader does not need expanded.
+_CC_LICENCE = re.compile(r"(?<![\w-])CC[ \t~-]+(?:BY|NC|ND|SA)(?:[ \t~-]+(?:BY|NC|ND|SA))*(?![\w-])")
+
 #: Where a CamelCase word divides: between a lower-case letter or digit and a
 #: capital ("Open|Street|Map"), and before the last capital of a run that
 #: starts a word of its own ("HTTP|Server"). The second case needs two
@@ -201,7 +205,11 @@ def _acronym_uses(ctx) -> dict:
     if cached is not None:
         return cached
     uses = defaultdict(list)
-    for m in _ACRONYM_USE.finditer(ctx.project.prose):
+    prose = ctx.project.prose
+    licences = [m.span() for m in _CC_LICENCE.finditer(prose)]
+    for m in _ACRONYM_USE.finditer(prose):
+        if any(a <= m.start() < b for a, b in licences):
+            continue
         uses[m.group(1).upper()].append(m.start())
     ctx.cache["abbrev_uses"] = uses
     return uses

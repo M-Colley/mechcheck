@@ -358,6 +358,22 @@ console.log("\nreal-paper false positives");
         !(await fired(doc("The pipeline runs on GitHub Actions (GHA). GHA is free for public projects."))).has("ABB004"));
   check("initials that the parts do not spell are still reported",
         (await fired(doc("Roads come from OpenStreetMap (MSO). MSO labels are noisy."))).has("ABB004"));
+
+  // Found on the uxci documentation: a licence name, a CamelCase name and a
+  // compound used as a noun.
+  check("a Creative Commons licence is not an abbreviation",
+        !(await fired(doc("The stimuli are released under CC BY 4.0 and the data under CC BY-NC-SA 4.0."))).has("ABB004"));
+  check("a CamelCase name is not a spelling choice",
+        !(await fired(doc("The colour of each label stays fixed. ColorAide converts the colour of each button."))).has("STY008"));
+  check("a mixed spelling is still reported",
+        (await fired(doc("The colour of each label stays fixed. The color of each button changes."))).has("STY008"));
+  check("a compound used as a noun is not compared with one used as a modifier",
+        !(await fired(doc("Each action states the tap target size that reaches the required hit rate. " +
+                          "The three target-size rules merge into one action per element."))).has("TRM003"));
+  check("a compound spelled two ways in the same position is still reported",
+        (await fired(doc("The target size is small on the first page. The target-size is large on the next."))).has("TRM003"));
+  check("a compound joined to another modifier by or is still a modifier",
+        (await fired(doc("We ran task time predictions first. No product predicts task-time or touch-accuracy changes."))).has("TRM003"));
   const camelRules = await fired(doc("OSM is used first. Roads come from OpenStreetMap (OSM).\n" +
                                      "Later we draw them from OpenStreetMap (OSM) again."));
   check("a CamelCase definition counts for ABB001 and ABB002",

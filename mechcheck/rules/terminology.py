@@ -299,15 +299,37 @@ def _words(ctx) -> list:
     return cached
 
 
-def _attributive(prose: str, end: int) -> bool:
-    """Is the compound used in front of a noun?
+#: Words that cannot be the noun a compound modifies: "the target size that
+#: reaches" uses the compound as a noun. Coordinators (and, or, nor, but, yet)
+#: are not listed: they can join two modifiers, as in "task-time or
+#: touch-accuracy changes".
+_FUNCTION_WORDS = frozenset([
+    "a", "about", "above", "across", "after", "against", "all", "along", "also", "although",
+    "am", "among", "an", "any", "are", "around", "as", "at", "be", "because", "been", "before",
+    "being", "below", "between", "both", "by", "can", "could", "did", "do", "does", "during",
+    "each", "either", "every", "for", "from", "had", "has", "have", "he", "her", "his", "how",
+    "if", "in", "into", "is", "it", "its", "may", "might", "must", "neither", "no", "not", "of",
+    "on", "onto", "our", "over", "per", "she", "should", "since", "so", "than", "that", "the",
+    "their", "them", "then", "there", "these", "they", "this", "those", "though", "through",
+    "to", "too", "toward", "towards", "under", "unless", "until", "upon", "us", "via", "was",
+    "we", "were", "what", "when", "where", "whereas", "whether", "which", "while", "who",
+    "whom", "whose", "will", "with", "within", "without", "would", "you", "your",
+])
+
+
+def _position(prose: str, end: int) -> str | None:
+    """Where a compound stands: before a noun, before a function word, or neither.
 
     English hyphenates a compound that modifies the following noun and leaves
     it open otherwise, so "a real-time system" and "runs in real time" are
-    both correct. Only occurrences in the same position can be compared.
+    both correct. Only occurrences in the same position can be compared. A
+    compound before a function word is a noun ("the target size that ..."),
+    and one before any other word is taken to modify it.
     """
-    rest = prose[end:end + 40].lstrip(" \n")
-    return bool(re.match(r"[A-Za-z]{2,}", rest))
+    m = re.match(r"[ \n]*([A-Za-z]{2,})", prose[end:end + 40])
+    if m is None:
+        return None
+    return "function" if m.group(1).lower() in _FUNCTION_WORDS else "attributive"
 
 
 @rule("TRM003", "One term spelled two ways", Category.TERMINOLOGY, Severity.INFO,
@@ -357,11 +379,15 @@ def mixed_hyphenation(ctx):
         # Hyphen against open, with no closed form in play, is the one case
         # English grammar can explain. Compare only like positions.
         if not closed:
-            hyphen_spots = [p for p in forms[f"{pair[0]}-{pair[1]}"] if _attributive(prose, p[1])]
-            open_spots = [p for p in forms[f"{pair[0]} {pair[1]}"] if _attributive(prose, p[1])]
-            if not hyphen_spots or not open_spots:
+            hyphen, spaced = f"{pair[0]}-{pair[1]}", f"{pair[0]} {pair[1]}"
+            for place in ("attributive", "function"):
+                hyphen_spots = [p for p in forms[hyphen] if _position(prose, p[1]) == place]
+                open_spots = [p for p in forms[spaced] if _position(prose, p[1]) == place]
+                if hyphen_spots and open_spots:
+                    present = {hyphen: hyphen_spots, spaced: open_spots}
+                    break
+            else:
                 continue
-            present = {f"{pair[0]}-{pair[1]}": hyphen_spots, f"{pair[0]} {pair[1]}": open_spots}
         best = max(present, key=lambda name: (len(present[name]), -present[name][0][0]))
         tally = ", ".join(f"'{name}' ({len(spots)}x)" for name, spots in sorted(present.items()))
         for name, spots in sorted(present.items()):
