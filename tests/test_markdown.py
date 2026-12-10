@@ -412,6 +412,20 @@ def test_fix_takes_a_markdown_file_as_its_path(tmp_path, capsys):
     ) == "We saw the effect.\n\n    the the\n"
 
 
+def test_a_mixed_case_abbreviation_is_counted_in_markdown(tmp_path, capsys):
+    write(
+        tmp_path,
+        "map.md",
+        "The intersection over union (IoU) is high. The IoU is 0.5 for the first map. "
+        "The second IoU is 0.4.\n",
+    )
+    assert main(["check", str(tmp_path / "map.md"), *ARGS]) == 0
+    assert "ABB" not in capsys.readouterr().out
+    write(tmp_path, "unused.md", "The intersection over union (IoU) is high.\n")
+    assert main(["check", str(tmp_path / "unused.md"), *ARGS]) == 0
+    assert "`IoU` is introduced but then used 0 time(s)" in capsys.readouterr().out
+
+
 def test_rules_and_explain_name_the_formats(capsys):
     main(["rules"])
     out = capsys.readouterr().out

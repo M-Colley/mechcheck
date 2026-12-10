@@ -391,6 +391,42 @@ console.log("\nreal-paper false positives");
   check("a CamelCase definition counts for ABB001 and ABB002",
         camelRules.has("ABB001") && camelRules.has("ABB002"), [...camelRules].join(","));
 
+  // Abbreviations with lower-case letters (IoU, LoA, MuJoCo) are never all-caps
+  // tokens, so their uses were not counted and ABB003 said "used 0 times".
+  // tests/test_false_positives.py asserts the same cases.
+  const abbFindings = async (body, rules = ["ABB001", "ABB002", "ABB003", "ABB004", "ABB005"]) =>
+    (await runChecks(doc(body), opts)).findings.filter(f => rules.includes(f.rule));
+  const abbText = found => found.map(f => `${f.rule}: ${f.message}`).join(" | ");
+  const IOU = "The intersection over union (IoU) is high. ";
+  for (const [name, body] of [
+    ["IoU", IOU + "The IoU is 0.5 for the first map. The second IoU is 0.4."],
+    ["IoU with a plural use", IOU + "The IoUs differ between maps. The IoU is 0.4."],
+    ["LoA", "The level of automation (LoA) is two. The LoA rises. The LoA falls."],
+    ["MuJoCo", "We use Multi-Joint dynamics with Contact (MuJoCo) for physics. MuJoCo is fast. The MuJoCo model is small."],
+  ]) {
+    const found = await abbFindings(body);
+    check(`a used ${name} is not reported`, found.length === 0, abbText(found));
+  }
+  const unusedIoU = await abbFindings(IOU);
+  check("an unused IoU is still reported, as the document spells it",
+        unusedIoU.length === 1 && unusedIoU[0].rule === "ABB003"
+          && unusedIoU[0].message === "`IoU` is introduced but then used 0 time(s)"
+          && unusedIoU[0].context === "intersection over union (IoU)", abbText(unusedIoU));
+  const earlyIoU = await abbFindings("The IoU is high. The intersection over union (IoU) is 0.5. The IoU is 0.4.");
+  check("an IoU used before its definition is reported",
+        earlyIoU.length === 1 && earlyIoU[0].rule === "ABB002"
+          && earlyIoU[0].message.startsWith("`IoU` is used here"), abbText(earlyIoU));
+  const repeatedIoU = await abbFindings(IOU + "The IoU is 0.5. Later the intersection over union (IoU) again. " +
+    "The intersection over union rises. The intersection over union falls. The intersection over union stays.",
+    ["ABB001", "TRM005"]);
+  const again = repeatedIoU.find(f => f.rule === "ABB001"), spelled = repeatedIoU.find(f => f.rule === "TRM005");
+  check("a repeated IoU definition and expansion are reported",
+        repeatedIoU.length === 2 && again.context === "intersection over union (IoU)"
+          && again.fix.includes("write just `IoU`") && spelled.message.includes("`IoU` was introduced"),
+        abbText(repeatedIoU));
+  check("a name without a definition stays outside ABB004",
+        (await abbFindings("The IoU is high, MuJoCo is fast, IPv6 works and NoSQL stores the maps.")).length === 0);
+
   // A figure is a PDF too: it must not be mistaken for the compiled output.
   const withFigure = doc("\\section{A}\nText here in the section.");
   withFigure.set("figures/plot.pdf", enc.encode("%PDF-1.4\n" + "x".repeat(400)));

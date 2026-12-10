@@ -777,3 +777,58 @@ def test_a_compound_used_as_a_noun_is_not_compared_with_one_used_as_a_modifier(t
     # "or" can join two modifiers, so the hyphenated compound still modifies.
     body = "We ran task time predictions first. No product predicts task-time or touch-accuracy changes."
     assert "TRM003" in fired(check(build(tmp_path, body), only=["TRM003"]))
+
+
+# --------------------------------------------------------------------------- #
+# Abbreviations with lower-case letters: IoU, LoA, MuJoCo
+# --------------------------------------------------------------------------- #
+# browser/test-engine.mjs asserts the same cases against the browser engine.
+# Definitions are keyed by the upper-cased abbreviation, but only all-caps
+# tokens were ever counted as uses, so ABB003 said "IoU" was used 0 times.
+
+ABB_RULES = ["ABB001", "ABB002", "ABB003", "ABB004", "ABB005"]
+IOU = "The intersection over union (IoU) is high. "
+
+
+@pytest.mark.parametrize("body", [
+    IOU + "The IoU is 0.5 for the first map. The second IoU is 0.4.",
+    IOU + "The IoUs differ between maps. The IoU is 0.4.",
+    "The level of automation (LoA) is two. The LoA rises. The LoA falls.",
+    "We use Multi-Joint dynamics with Contact (MuJoCo) for physics. MuJoCo is fast. "
+    "The MuJoCo model is small.",
+])
+def test_a_used_abbreviation_with_lower_case_letters_is_not_reported_as_unused(tmp_path, body):
+    result = check(build(tmp_path, body), only=ABB_RULES)
+    assert not result.findings, [f.message for f in result.findings]
+
+
+def test_an_unused_abbreviation_with_lower_case_letters_is_still_reported(tmp_path):
+    result = check(build(tmp_path, IOU), only=ABB_RULES)
+    assert [(f.rule, f.message, f.context) for f in result.findings] == [
+        ("ABB003", "`IoU` is introduced but then used 0 time(s)", "intersection over union (IoU)")]
+
+
+def test_a_use_before_the_definition_is_reported_for_lower_case_letters(tmp_path):
+    body = "The IoU is high. The intersection over union (IoU) is 0.5. The IoU is 0.4."
+    result = check(build(tmp_path, body), only=ABB_RULES)
+    assert [(f.rule, f.data["acronym"]) for f in result.findings] == [("ABB002", "IOU")]
+    assert result.findings[0].message.startswith("`IoU` is used here")
+
+
+def test_a_repeated_definition_and_a_repeated_expansion_are_reported_for_lower_case_letters(tmp_path):
+    body = (IOU + "The IoU is 0.5. Later the intersection over union (IoU) again. "
+            "The intersection over union rises. The intersection over union falls. "
+            "The intersection over union stays.")
+    result = check(build(tmp_path, body), only=["ABB001", "TRM005"])
+    assert fired(result) == {"ABB001", "TRM005"}
+    again = next(f for f in result.findings if f.rule == "ABB001")
+    assert again.context == "intersection over union (IoU)"
+    assert "write just `IoU`" in again.fix
+    assert "`IoU` was introduced" in next(f for f in result.findings if f.rule == "TRM005").message
+
+
+def test_a_name_without_a_definition_stays_outside_abb004(tmp_path):
+    # Mixed-case names are technologies, products and quantities. Only a
+    # definition makes one an abbreviation, and then ABB002 and ABB003 count it.
+    body = "The IoU is high, MuJoCo is fast, IPv6 works and NoSQL stores the maps."
+    assert not check(build(tmp_path, body), only=ABB_RULES).findings
