@@ -118,7 +118,8 @@ def _definitions(ctx) -> dict:
     for m in _DEFINITION.finditer(ctx.project.prose):
         acronym = m.group("acronym").strip()
         expansion = " ".join(m.group("expansion").split())
-        plural = acronym.endswith("s") and acronym[:-1].isupper()
+        # A lower-case s after a capital is a plural: LLMs, IoUs, LoAs.
+        plural = acronym.endswith("s") and acronym[-2].isupper()
         core = acronym[:-1] if plural else acronym
         # Require the expansion to actually produce the acronym, allowing for
         # dropped articles ("Level of Automation (LoA)"), case differences and

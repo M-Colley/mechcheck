@@ -427,6 +427,26 @@ console.log("\nreal-paper false positives");
   check("a name without a definition stays outside ABB004",
         (await abbFindings("The IoU is high, MuJoCo is fast, IPv6 works and NoSQL stores the maps.")).length === 0);
 
+  // A lower-case s after a capital is a plural, so "(LoAs)" defines LoA.
+  for (const [name, body] of [
+    ["LoAs", "Levels of automation (LoAs) are listed. The LoAs differ. The LoA is two."],
+    ["IoUs", "The intersection over unions (IoUs) differ. The IoU is 0.4. The IoUs rise."],
+    ["LLMs", "Large language models (LLMs) are listed. The LLMs differ. The LLM is big."],
+  ]) {
+    const found = await abbFindings(body);
+    check(`a plural definition of ${name} defines the singular`, found.length === 0, abbText(found));
+  }
+  const unusedLoAs = await abbFindings("Levels of automation (LoAs) are listed.");
+  check("an unused plural definition is reported as the singular",
+        unusedLoAs.length === 1 && unusedLoAs[0].rule === "ABB003"
+          && unusedLoAs[0].message === "`LoA` is introduced but then used 0 time(s)", abbText(unusedLoAs));
+  const earlyLoAs = await abbFindings("The LoA is two. Levels of automation (LoAs) are listed. The LoAs differ.");
+  check("a use before a plural definition is reported",
+        earlyLoAs.length === 1 && earlyLoAs[0].rule === "ABB002", abbText(earlyLoAs));
+  const ads = await abbFindings("Automated Driving Systems (Ads) are listed.");
+  check("a lower-case s after a lower-case letter is part of the abbreviation",
+        ads.length === 1 && ads[0].message === "`Ads` is introduced but then used 0 time(s)", abbText(ads));
+
   // A figure is a PDF too: it must not be mistaken for the compiled output.
   const withFigure = doc("\\section{A}\nText here in the section.");
   withFigure.set("figures/plot.pdf", enc.encode("%PDF-1.4\n" + "x".repeat(400)));
