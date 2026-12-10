@@ -2784,7 +2784,8 @@ function abbDefinitions(ctx) {
   while ((m = ABB_DEF.exec(ctx.project.prose)) !== null) {
     const acronym = m[2].trim();
     const expansion = m[1].split(/\s+/).filter(Boolean).join(" ");
-    const plural = /s$/.test(acronym) && acronym.slice(0, -1) === acronym.slice(0, -1).toUpperCase();
+    // A lower-case s after a capital is a plural: LLMs, IoUs, LoAs.
+    const plural = /[A-Z]s$/.test(acronym);
     const core = plural ? acronym.slice(0, -1) : acronym;
     if (!abbSpells(expansion, core)) continue;
     // Keep only the words that actually produce the acronym: the pattern
