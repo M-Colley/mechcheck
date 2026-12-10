@@ -61,10 +61,9 @@ lookups you switch on. Setup: [docs/browser.md](docs/browser.md) and
 ### The command line
 
 mechcheck is not on PyPI yet, so pip installs it from this repository. You
-need Python 3.12 or newer and git. There are no other dependencies: the
-standard library does the parsing, the configuration and the network.
-Markdown is the exception. Its parser is the optional extra `markdown`; see
-[Markdown and plain text](#markdown-and-plain-text).
+need Python 3.12 or newer and git. pip also installs markdown-it-py and
+mdit-py-plugins, which parse Markdown. The standard library does the rest:
+the LaTeX parsing, the configuration and the network.
 
 ```bash
 pip install "git+https://github.com/M-Colley/mechcheck"
@@ -464,7 +463,6 @@ it was read and the page it was read from. `mechcheck venues` lists them.
 ## Markdown and plain text
 
 ```bash
-pip install "mechcheck[markdown] @ git+https://github.com/M-Colley/mechcheck"
 mechcheck check docs/protocol.md           # one Markdown document
 mechcheck check notes.txt                  # one plain-text document
 mechcheck check . --main README.md         # the same, named with --main
@@ -478,8 +476,8 @@ as LaTeX. A document given as the path is checked on its own, and a
 
 Markdown is parsed with
 [markdown-it-py](https://github.com/executablebooks/markdown-it-py) and its
-plugins for front matter, footnotes and dollar maths. Plain text needs the
-standard library only. Every finding keeps its line and column in the file.
+plugins for front matter, footnotes and dollar maths. Every finding keeps
+its line and column in the file.
 
 The prose rules read only the text a reader reads as prose. Code blocks,
 inline code, HTML, link targets, URLs, file paths, front matter, maths and

@@ -20,15 +20,16 @@ classifiers = [
     "Topic :: Text Processing :: Markup :: LaTeX",
     "Topic :: Text Processing :: Markup :: Markdown",
 ]
-dependencies = []
+# Pure-Python wheels only: `pip install mechcheck` must work on a bare CI
+# runner with no wheels to build. markdown-it-py and its plugins (MIT) parse
+# Markdown; the standard library does everything else.
+dependencies = ["markdown-it-py>=4.3", "mdit-py-plugins>=0.7"]
 
 [project.optional-dependencies]
 # Everything below is optional on purpose: `pip install mechcheck` must work
-# on a bare CI runner with no wheels to build. LaTeX and plain text need the
-# standard library only; Markdown needs a parser (pure-Python wheels, MIT).
+# on a bare CI runner with no wheels to build.
 yaml = ["PyYAML>=6"]
-markdown = ["markdown-it-py>=4.3", "mdit-py-plugins>=0.7"]
-dev = ["pytest>=7", "PyYAML>=6", "markdown-it-py>=4.3", "mdit-py-plugins>=0.7"]
+dev = ["pytest>=7", "PyYAML>=6"]
 
 [project.urls]
 Homepage = "https://github.com/M-Colley/mechcheck"

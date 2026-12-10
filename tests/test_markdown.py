@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import sys
 from collections import Counter
 
 import pytest
@@ -411,22 +410,6 @@ def test_fix_takes_a_markdown_file_as_its_path(tmp_path, capsys):
     assert (tmp_path / "doc.md").read_text(
         encoding="utf-8"
     ) == "We saw the effect.\n\n    the the\n"
-
-
-def test_without_the_parser_markdown_names_the_extra(monkeypatch, capsys):
-    from mechcheck.mdsource import markdown_parser
-
-    monkeypatch.setitem(sys.modules, "markdown_it", None)  # import fails
-    markdown_parser.cache_clear()
-    try:
-        assert (
-            main(["check", os.path.join(FIXTURES, "protocol.md"), *ARGS]) == EXIT_USAGE
-        )
-        assert 'pip install "mechcheck[markdown]"' in capsys.readouterr().err
-        # Plain text and LaTeX need the standard library only.
-        assert main(["check", os.path.join(FIXTURES, "notes.txt"), *ARGS]) == 0
-    finally:
-        markdown_parser.cache_clear()
 
 
 def test_rules_and_explain_name_the_formats(capsys):

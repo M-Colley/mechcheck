@@ -275,27 +275,16 @@ def _inline_core(state) -> None:
     state.env.pop(_CURRENT, None)
 
 
-class MissingParser(RuntimeError):
-    """The Markdown parser is an optional dependency, and it is not installed."""
-
-
 @functools.lru_cache(maxsize=1)
 def markdown_parser():
     """CommonMark with GitHub tables, strikethrough, front matter, footnotes and maths.
 
-    LaTeX and plain text need the standard library only, so the parser is
-    the optional extra ``mechcheck[markdown]``.
+    Imported on first use, so a LaTeX or plain-text check never loads it.
     """
-    try:
-        from markdown_it import MarkdownIt
-        from mdit_py_plugins.dollarmath import dollarmath_plugin
-        from mdit_py_plugins.footnote import footnote_plugin
-        from mdit_py_plugins.front_matter import front_matter_plugin
-    except ImportError as exc:
-        raise MissingParser(
-            "reading Markdown needs markdown-it-py and mdit-py-plugins: "
-            'pip install "mechcheck[markdown]"'
-        ) from exc
+    from markdown_it import MarkdownIt
+    from mdit_py_plugins.dollarmath import dollarmath_plugin
+    from mdit_py_plugins.footnote import footnote_plugin
+    from mdit_py_plugins.front_matter import front_matter_plugin
 
     md = (
         MarkdownIt("commonmark", {"html": True})

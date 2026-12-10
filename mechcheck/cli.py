@@ -18,7 +18,7 @@ import sys
 
 from mechcheck import report as reporters
 from mechcheck.config import PROFILES, STAGES, Config, available_venues
-from mechcheck.mdsource import FORMATS, MissingParser
+from mechcheck.mdsource import FORMATS
 from mechcheck.model import REGISTRY
 from mechcheck.runner import run, write_baseline
 
@@ -384,9 +384,6 @@ def main(argv=None) -> int:
     try:
         return handlers[args.command](args)
     except KeyboardInterrupt:
-        return EXIT_USAGE
-    except MissingParser as exc:
-        print(f"mechcheck: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except Exception as exc:  # exit 1 means "findings"; a crash must not look like that
         import traceback
