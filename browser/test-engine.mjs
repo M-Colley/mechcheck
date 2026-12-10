@@ -386,6 +386,11 @@ console.log("\nreal-paper false positives");
         (await fired(doc("The target size is small on the first page. The target-size is large on the next."))).has("TRM003"));
   check("a compound joined to another modifier by or is still a modifier",
         (await fired(doc("We ran task time predictions first. No product predicts task-time or touch-accuracy changes."))).has("TRM003"));
+  check("a hyphenated word is one word for repeats",
+        !(await fired(doc("The rule is opt-in in every format. Most sessions ran in in-person labs. " +
+                          "The plug-in in this release is new."))).has("STY003"));
+  check("a repeat after a hyphenated word is still reported",
+        (await fired(doc("The rule is opt-in, and it runs in in every format."))).has("STY003"));
   const camelRules = await fired(doc("OSM is used first. Roads come from OpenStreetMap (OSM).\n" +
                                      "Later we draw them from OpenStreetMap (OSM) again."));
   check("a CamelCase definition counts for ABB001 and ABB002",

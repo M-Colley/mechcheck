@@ -196,6 +196,19 @@ def test_a_heading_or_a_list_item_ends_a_sentence(tmp_path):
     assert not [f for f in result.findings if f.rule == "STY012"]
 
 
+def test_a_hyphenated_word_is_one_word_for_repeats(tmp_path):
+    doc = write(
+        tmp_path,
+        "notes.md",
+        "STY022 is opt-in in every format.\n\nSessions ran in in-person labs.\n\n"
+        "We saw the the effect.\n",
+    )
+    result = check(tmp_path, doc)
+    assert [(f.rule, f.line) for f in result.findings if f.rule == "STY003"] == [
+        ("STY003", 5)
+    ]
+
+
 def test_a_word_repeated_across_list_items_is_not_a_repeat(tmp_path):
     doc = write(
         tmp_path,
