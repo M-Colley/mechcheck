@@ -167,8 +167,8 @@ So you know where the gaps are rather than re-testing what is covered:
 
 | | Verified how |
 |---|---|
-| 158 rules, Python | 1080 tests |
-| 158 rules, browser engine | 466 checks in Node, same fixtures |
+| 158 rules, Python | 1082 tests |
+| 158 rules, browser engine | 468 checks in Node, same fixtures |
 | Both agree on this exact document | asserted in both suites, 37 findings |
 | Extension panel, zip reading, filters, editor markers, inline notes | 67 checks in a real browser |
 | `mechcheck.sty` | 14 checks against TeX Live 2026 |
