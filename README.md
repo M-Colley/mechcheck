@@ -1,7 +1,7 @@
 # mechcheck
 
 [![self-test](https://github.com/M-Colley/mechcheck/actions/workflows/mechcheck.yml/badge.svg)](https://github.com/M-Colley/mechcheck/actions/workflows/mechcheck.yml)
-[![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](https://github.com/M-Colley/mechcheck/blob/main/LICENSE)
 
 Mechanical checks for LaTeX theses and papers: the boring layer of review,
 automated, so supervision time goes to the argument instead of the formatting.
@@ -20,14 +20,14 @@ The command line also checks Markdown and plain-text documents, such as a
 README or a study protocol: see [Markdown and plain text](#markdown-and-plain-text).
 
 **Nothing to install.** Save
-[`browser/mechcheck.html`](browser/mechcheck.html), double-click it, and drop
-your Overleaf `.zip` on the page. Or load [`extension/`](extension/) in Chrome
+[`browser/mechcheck.html`](https://github.com/M-Colley/mechcheck/blob/main/browser/mechcheck.html), double-click it, and drop
+your Overleaf `.zip` on the page. Or load [`extension/`](https://github.com/M-Colley/mechcheck/tree/main/extension) in Chrome
 and get a button inside Overleaf itself.
 
 If you would rather have a command line:
 
 ```bash
-pip install "git+https://github.com/M-Colley/mechcheck"
+pip install mechcheck
 mechcheck check .                       # a CHI paper at submission — the default
 mechcheck check . --profile thesis      # a thesis: no venue, thesis formalities on
 mechcheck check . --venue uist --profile paper-anonymous --stage final
@@ -50,20 +50,27 @@ Pick the row that matches how you work. Each is spelt out below the table.
 | a page to drop a zip on | any browser | save `browser/mechcheck.html`, double-click it |
 | a button inside Overleaf | Chrome, Edge or Brave | load `extension/` unpacked — two minutes, no store account |
 | checks on every Overleaf compile | nothing; works on the free plan | upload `latex/mechcheck.sty`, add `\usepackage{mechcheck}` |
-| a command line, and CI | Python 3.12 or newer | `pip install "git+https://github.com/M-Colley/mechcheck"` |
+| a command line, and CI | Python 3.12 or newer | `pip install mechcheck` |
 
 ### The page and the extension
 
 Neither needs Python, and nothing leaves your machine except the reference
-lookups you switch on. Setup: [docs/browser.md](docs/browser.md) and
-[docs/chrome-extension.md](docs/chrome-extension.md).
+lookups you switch on. Setup: [docs/browser.md](https://github.com/M-Colley/mechcheck/blob/main/docs/browser.md) and
+[docs/chrome-extension.md](https://github.com/M-Colley/mechcheck/blob/main/docs/chrome-extension.md).
 
 ### The command line
 
-mechcheck is not on PyPI yet, so pip installs it from this repository. You
-need Python 3.12 or newer and git. pip also installs markdown-it-py and
-mdit-py-plugins, which parse Markdown. The standard library does the rest:
-the LaTeX parsing, the configuration and the network.
+mechcheck is on PyPI. You need Python 3.12 or newer. pip also installs
+markdown-it-py and mdit-py-plugins, which parse Markdown. The standard
+library does the rest: the LaTeX parsing, the configuration and the
+network.
+
+```bash
+pip install mechcheck
+```
+
+The development version on `main` installs from this repository and needs
+git:
 
 ```bash
 pip install "git+https://github.com/M-Colley/mechcheck"
@@ -83,7 +90,7 @@ Confirm it landed:
 mechcheck rules | tail -1
 ```
 
-prints `158 rules`. Then run it on the self-test document, whose answer is
+prints a line that starts with `159 rules`. Then run it on the self-test document, whose answer is
 known in advance:
 
 ```bash
@@ -123,7 +130,7 @@ captions, alt text, and with `[crossref]` labels and references — inside every
 compile, on any Overleaf plan. Upload it to the project and add
 `\usepackage{mechcheck}` to the preamble. Findings appear as package warnings
 in the log panel and in `mechcheck-report.txt` under *Other logs & files*.
-[docs/overleaf-setup.md](docs/overleaf-setup.md) has the details, and the
+[docs/overleaf-setup.md](https://github.com/M-Colley/mechcheck/blob/main/docs/overleaf-setup.md) has the details, and the
 GitHub mirror that brings the full rule set to an Overleaf project.
 
 ### In a project's CI
@@ -175,11 +182,11 @@ a layered design; use whichever layers suit you.
 
 | | What | Runs | Needs |
 |---|---|---|---|
-| **A** | [Chrome extension](extension/) | a button inside Overleaf | Chrome, 2 minutes |
-| **B** | [`mechcheck.sty`](latex/mechcheck.sty) | every Overleaf compile | nothing — works on the free plan |
-| **C** | [`browser/mechcheck.html`](browser/mechcheck.html) | when you drop a project on it | a browser, nothing else |
-| **D** | [mirror + CI](.github/workflows/overleaf-mirror.yml) | every 30 min, automatically | Overleaf premium (git bridge) |
-| **E** | [`mechcheck` CLI](mechcheck/) | locally and in CI | Python 3.10+ |
+| **A** | [Chrome extension](https://github.com/M-Colley/mechcheck/tree/main/extension) | a button inside Overleaf | Chrome, 2 minutes |
+| **B** | [`mechcheck.sty`](https://github.com/M-Colley/mechcheck/blob/main/latex/mechcheck.sty) | every Overleaf compile | nothing — works on the free plan |
+| **C** | [`browser/mechcheck.html`](https://github.com/M-Colley/mechcheck/blob/main/browser/mechcheck.html) | when you drop a project on it | a browser, nothing else |
+| **D** | [mirror + CI](https://github.com/M-Colley/mechcheck/blob/main/.github/workflows/overleaf-mirror.yml) | every 30 min, automatically | Overleaf premium (git bridge) |
+| **E** | [`mechcheck` CLI](https://github.com/M-Colley/mechcheck/tree/main/mechcheck) | locally and in CI | Python 3.12+ |
 
 **If you want no Python and no GitHub: use A and B.** The extension puts the
 checks in the Overleaf window itself — it reads the project straight from
@@ -187,9 +194,9 @@ Overleaf, and reference verification works there because a Manifest V3 service
 worker is allowed to make cross-origin requests. Layer B then covers every
 compile automatically, on any plan.
 
-Setup: **[docs/chrome-extension.md](docs/chrome-extension.md)** (extension) ·
-**[docs/browser.md](docs/browser.md)** (standalone page) ·
-**[docs/overleaf-setup.md](docs/overleaf-setup.md)** (Overleaf and CI).
+Setup: **[docs/chrome-extension.md](https://github.com/M-Colley/mechcheck/blob/main/docs/chrome-extension.md)** (extension) ·
+**[docs/browser.md](https://github.com/M-Colley/mechcheck/blob/main/docs/browser.md)** (standalone page) ·
+**[docs/overleaf-setup.md](https://github.com/M-Colley/mechcheck/blob/main/docs/overleaf-setup.md)** (Overleaf and CI).
 
 ---
 
@@ -289,7 +296,7 @@ p-value's own rounding interval entirely. One-tailed tests never produce a
 finding, because nothing in the text distinguishes one from a mistake. The
 same document's correctly reported `t(120) = 2.51, p = .013` stays silent.
 
-The full list is in **[docs/rules.md](docs/rules.md)** — generated from the code,
+The full list is in **[docs/rules.md](https://github.com/M-Colley/mechcheck/blob/main/docs/rules.md)** — generated from the code,
 so it cannot drift.
 
 ---
@@ -432,7 +439,7 @@ finding a student sees is genuinely theirs.
 ## Venue packs
 
 Submission requirements are **data**, not code
-([`mechcheck/venues/*.yaml`](mechcheck/venues/)), because they change every
+([`mechcheck/venues/*.yaml`](https://github.com/M-Colley/mechcheck/tree/main/mechcheck/venues)), because they change every
 cycle. Adding a venue means adding a file.
 
 ```yaml
@@ -581,19 +588,19 @@ underlined, every note clear of its own text on wrapped lines, and the
 document untouched. Those two are the only parts that read Overleaf's editor
 DOM rather than its download URL, so they are the checks to repeat when
 Overleaf changes; if they ever stop appearing, nothing else is affected.
-Re-run [docs/testing.md](docs/testing.md) test 1 after updating.
+Re-run [docs/testing.md](https://github.com/M-Colley/mechcheck/blob/main/docs/testing.md) test 1 after updating.
 
 `latex/mechcheck.sty`: 14 checks passing against TeX Live 2026
 (`bash latex/verify-sty.sh`), the same script CI runs: it compiles the flawed
 demo and asserts both that the planted faults are reported and that the
 well-formed figure is not. It has not yet been verified inside Overleaf
-itself; that is test 3 in [docs/testing.md](docs/testing.md).
+itself; that is test 3 in [docs/testing.md](https://github.com/M-Colley/mechcheck/blob/main/docs/testing.md).
 
 ---
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE). Use it, change it, hand it to your students.
+MIT — see [LICENSE](https://github.com/M-Colley/mechcheck/blob/main/LICENSE). Use it, change it, hand it to your students.
 
 If it saves you an evening, or if a rule fires wrongly on your paper, an issue
 is welcome. False positives are the most useful thing you can report: this

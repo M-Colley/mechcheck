@@ -50,8 +50,8 @@ def test_python_dash_m_runs_the_command_line():
     assert "check" in proc.stdout
 
 
-def test_the_scaffolded_workflow_installs_from_the_repository():
+def test_the_scaffolded_workflow_installs_from_pypi():
     from mechcheck.scaffold import WORKFLOW
 
-    assert "git+https://github.com/M-Colley/mechcheck" in WORKFLOW
-    assert "pip install mechcheck" not in WORKFLOW    # not on PyPI: that line failed every CI run
+    assert "run: pip install mechcheck\n" in WORKFLOW
+    assert "git+" not in WORKFLOW
