@@ -2801,6 +2801,10 @@ function abbDefinitions(ctx) {
   ctx.cache.abb = found;
   return found;
 }
+/** `asWritten` without a plural s: "IoU" for the key "IOU". */
+function abbCore(key, asWritten) { return asWritten.slice(0, key.length); }
+/** The abbreviation as its first definition writes it. */
+function abbSpelling(key, occ) { return abbCore(key, occ[0].asWritten); }
 
 rule({ id:"ABB001", title:"Abbreviation introduced more than once", cat:"language", sev:SEV.warn,
   why:"An abbreviation is taught once, at first use. A second 'Automated Driving System (ADS)' fifty pages later tells the reader you lost track of your own document.",
@@ -2814,12 +2818,14 @@ rule({ id:"ABB001", title:"Abbreviation introduced more than once", cat:"languag
       const occ = body.length < all.length ? body : all;
       if (occ.length < 2) continue;
       const first = ctx.project.locate(occ[0].at);
-      for (const o of occ.slice(1))
-        ctx.add("ABB001", `\`${acronym}\` was already introduced at ${first.file}:${first.line}`,
-          { at: o.at, context: `${o.expansion} (${acronym})`,
-            fix: `Delete this expansion and write just \`${acronym}\`.`,
+      for (const o of occ.slice(1)) {
+        const shown = abbCore(acronym, o.asWritten);
+        ctx.add("ABB001", `\`${shown}\` was already introduced at ${first.file}:${first.line}`,
+          { at: o.at, context: `${o.expansion} (${shown})`,
+            fix: `Delete this expansion and write just \`${shown}\`.`,
             edit: ctx.editSpan(o.start, o.end, o.asWritten,
                                `${o.expansion} (${o.asWritten}) -> ${o.asWritten}`) });
+      }
     }}});
 
 function abbUses(ctx) {
@@ -2835,6 +2841,17 @@ function abbUses(ctx) {
     const k = m[1].toUpperCase();
     if (!uses.has(k)) uses.set(k, []);
     uses.get(k).push(m.index);
+  }
+  // A defined abbreviation with lower-case letters (IoU, LoA, MuJoCo) is never
+  // an all-caps token, so it is looked up by the spelling of its definition.
+  // Undefined mixed-case names (IPv6, NoSQL) stay outside ABB004.
+  for (const [key, occ] of abbDefinitions(ctx)) {
+    const spellings = [...new Set(occ.map(o => abbCore(key, o.asWritten)))].filter(s => s !== key).sort();
+    if (!spellings.length) continue;
+    const pattern = new RegExp("(?<![\\p{L}\\p{N}_\\\\])(?:" + spellings.map(escapeRe).join("|")
+                               + ")(?:s|es)?(?![\\p{L}\\p{N}_])", "gu");
+    const offsets = [...prose.matchAll(pattern)].map(x => x.index);
+    if (offsets.length) uses.set(key, [...(uses.get(key) || []), ...offsets].sort((a, b) => a - b));
   }
   ctx.cache.abbUses = uses;
   return uses;
@@ -2854,7 +2871,7 @@ rule({ id:"ABB002", title:"Abbreviation used before it is introduced", cat:"lang
       if (!positions || positions[0] >= defineAt) continue;
       const firstUse = positions[0];
       const at = ctx.project.locate(defineAt);
-      ctx.add("ABB002", `\`${acronym}\` is used here but only introduced later, at ${at.file}:${at.line}`,
+      ctx.add("ABB002", `\`${abbSpelling(acronym, occ)}\` is used here but only introduced later, at ${at.file}:${at.line}`,
         { at: firstUse, context: ctx.project.excerpt(firstUse) });
     }}});
 
@@ -2869,8 +2886,9 @@ rule({ id:"ABB003", title:"Abbreviation introduced but never used", cat:"languag
     for (const [acronym, occ] of defs) {
       const count = (uses.get(acronym) || []).length;
       if (count >= minUses) continue;
-      ctx.add("ABB003", `\`${acronym}\` is introduced but then used ${Math.max(0, (count || 1) - 1)} time(s)`,
-        { at: occ[0].at, context: `${occ[0].expansion} (${acronym})` });
+      const shown = abbSpelling(acronym, occ);
+      ctx.add("ABB003", `\`${shown}\` is introduced but then used ${Math.max(0, (count || 1) - 1)} time(s)`,
+        { at: occ[0].at, context: `${occ[0].expansion} (${shown})` });
     }}});
 
 rule({ id:"ABB004", title:"Abbreviation used without ever being introduced", cat:"language", sev:SEV.info,
@@ -2898,8 +2916,9 @@ rule({ id:"ABB005", title:"Same abbreviation, different expansions", cat:"langua
       }
       if (variants.size < 2) continue;
       const list = [...variants.values()];
-      ctx.add("ABB005", `\`${acronym}\` is expanded as both "${list[0].expansion}" and "${list[1].expansion}"`,
-        { at: list[1].at, context: `${list[1].expansion} (${acronym})` });
+      const shown = abbSpelling(acronym, occ);
+      ctx.add("ABB005", `\`${shown}\` is expanded as both "${list[0].expansion}" and "${list[1].expansion}"`,
+        { at: list[1].at, context: `${list[1].expansion} (${shown})` });
     }}});
 
 /* ---- STY: source-level writing mechanics ---- */
@@ -5401,10 +5420,11 @@ rule({ id:"TRM005", title:"Expansion still written out after the abbreviation wa
         repeats.push(m.index);
       }
       if (repeats.length < threshold) continue;
+      const shown = abbSpelling(acronym, occ);
       ctx.add("TRM005", `'${expansion}' is written out ${repeats.length} more times after `
-              + `\`${acronym}\` was introduced`,
+              + `\`${shown}\` was introduced`,
         { at: repeats[0], context: ctx.project.excerpt(repeats[0]),
-          fix: `Write \`${acronym}\` from the definition onwards.` });
+          fix: `Write \`${shown}\` from the definition onwards.` });
     }
   }});
 

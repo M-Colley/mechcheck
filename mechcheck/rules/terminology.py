@@ -501,7 +501,7 @@ def mixed_capitalisation(ctx):
       fix="Use the abbreviation after the first definition, or drop the abbreviation and keep writing the term in full.",
       formats=ALL_FORMATS)
 def expansion_repeated(ctx):
-    from mechcheck.rules.abbrev import _acronym_uses, _definitions, _managed_by_package
+    from mechcheck.rules.abbrev import _acronym_uses, _definitions, _managed_by_package, _spelling
 
     if _managed_by_package(ctx):
         return
@@ -529,11 +529,12 @@ def expansion_repeated(ctx):
             continue
         start = repeats[0]
         f, line, col = ctx.project.locate(start)
+        shown = _spelling(acronym, found)
         yield ctx.finding("TRM005",
                           f"'{expansion}' is written out {len(repeats)} more times after "
-                          f"`{acronym}` was introduced",
+                          f"`{shown}` was introduced",
                           file=f, line=line, col=col, context=ctx.project.excerpt(start),
-                          fix=f"Write `{acronym}` from the definition onwards.",
+                          fix=f"Write `{shown}` from the definition onwards.",
                           data={"acronym": acronym, "expansion": expansion,
                                 "repeats": len(repeats)})
 

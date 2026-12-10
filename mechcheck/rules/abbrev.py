@@ -8,6 +8,12 @@ Detection works on the pattern ``Long Form (LF)`` -- an expansion immediately
 followed by its parenthesised initials -- plus bare all-caps tokens.  Anything
 declared through the ``acronym``/``glossaries`` packages is handled by the
 package itself and skipped, since those make the mistake impossible.
+
+Definitions are keyed by the upper-cased abbreviation, so a definition written
+``IoU`` and one written ``IOU`` meet under ``IOU``.  An abbreviation with
+lower-case letters (``IoU``, ``LoA``, ``MuJoCo``) is never an all-caps token,
+so its uses are looked up by the spelling of its definition.  Undefined
+mixed-case names (``IPv6``, ``NoSQL``) stay outside ABB004.
 """
 
 from __future__ import annotations
@@ -129,6 +135,16 @@ def _definitions(ctx) -> dict:
     return found
 
 
+def _core(key: str, as_written: str) -> str:
+    """``as_written`` without a plural s: ``IoU`` for the key ``IOU``."""
+    return as_written[:len(key)]
+
+
+def _spelling(key: str, occurrences) -> str:
+    """The abbreviation as its first definition writes it."""
+    return _core(key, occurrences[0][4])
+
+
 def _initials(words: str) -> str:
     """First letter of each word, and of each part of a CamelCase word.
 
@@ -226,18 +242,43 @@ def redefined_abbreviation(ctx):
         first_f, first_line, _ = ctx.project.locate(first_offset)
         for offset, expansion, start, end, as_written in occurrences[1:]:
             f, line, col = ctx.project.locate(offset)
+            shown = _core(acronym, as_written)
             yield ctx.finding("ABB001",
-                              f"`{acronym}` was already introduced at {first_f}:{first_line}",
+                              f"`{shown}` was already introduced at {first_f}:{first_line}",
                               file=f, line=line, col=col,
-                              context=f"{expansion} ({acronym})",
-                              fix=f"Delete this expansion and write just `{acronym}`.",
+                              context=f"{expansion} ({shown})",
+                              fix=f"Delete this expansion and write just `{shown}`.",
                               edit=ctx.edit_span(start, end, as_written,
                                                  f"{expansion} ({as_written}) -> {as_written}"),
                               data={"acronym": acronym})
 
 
+def _mixed_case_uses(prose: str, definitions: dict) -> dict:
+    """Map key -> sorted offsets of the spellings with lower-case letters in them.
+
+    Only abbreviations the document defines are looked up, by the exact
+    spelling of the definition. Looking for every mixed-case word would turn
+    names such as IPv6 and NoSQL into abbreviations that need an expansion.
+    """
+    found = {}
+    for key, occurrences in definitions.items():
+        spellings = sorted({_core(key, o[4]) for o in occurrences} - {key})
+        if not spellings:
+            continue
+        pattern = re.compile(r"(?<![\w\\])(?:" + "|".join(map(re.escape, spellings))
+                             + r")(?:s|es)?(?!\w)")
+        offsets = [m.start() for m in pattern.finditer(prose)]
+        if offsets:
+            found[key] = offsets
+    return found
+
+
 def _acronym_uses(ctx) -> dict:
-    """Map uppercase acronym token -> list of match start offsets in prose."""
+    """Map upper-cased abbreviation -> sorted match start offsets in prose.
+
+    All-caps tokens are collected wherever they occur. Defined abbreviations
+    with lower-case letters are added under the same upper-cased key.
+    """
     cached = ctx.cache.get("abbrev_uses")
     if cached is not None:
         return cached
@@ -248,6 +289,8 @@ def _acronym_uses(ctx) -> dict:
         if any(a <= m.start() < b for a, b in licences):
             continue
         uses[m.group(1).upper()].append(m.start())
+    for key, offsets in _mixed_case_uses(prose, _definitions(ctx)).items():
+        uses[key] = sorted(uses[key] + offsets)
     ctx.cache["abbrev_uses"] = uses
     return uses
 
@@ -275,7 +318,8 @@ def used_before_defined(ctx):
         f, line, col = ctx.project.locate(first_use)
         def_f, def_line, _ = ctx.project.locate(define_at)
         yield ctx.finding("ABB002",
-                          f"`{acronym}` is used here but only introduced later, at {def_f}:{def_line}",
+                          f"`{_spelling(acronym, occurrences)}` is used here but only "
+                          f"introduced later, at {def_f}:{def_line}",
                           file=f, line=line, col=col, context=ctx.project.excerpt(first_use),
                           fix="Expand it at this first use and shorten the later one.",
                           data={"acronym": acronym})
@@ -297,9 +341,10 @@ def defined_but_unused(ctx):
             continue
         offset, expansion, _start = occurrences[0][:3]
         f, line, col = ctx.project.locate(offset)
+        shown = _spelling(acronym, occurrences)
         yield ctx.finding("ABB003",
-                          f"`{acronym}` is introduced but then used {max(0, (count or 1) - 1)} time(s)",
-                          file=f, line=line, col=col, context=f"{expansion} ({acronym})",
+                          f"`{shown}` is introduced but then used {max(0, (count or 1) - 1)} time(s)",
+                          file=f, line=line, col=col, context=f"{expansion} ({shown})",
                           fix="Either use the abbreviation from here on, or do not introduce it.")
 
 
@@ -345,7 +390,8 @@ def inconsistent_expansion(ctx):
         offset, expansion = items[1]
         f, line, col = ctx.project.locate(offset)
         first = items[0][1]
+        shown = _spelling(acronym, occurrences)
         yield ctx.finding("ABB005",
-                          f"`{acronym}` is expanded as both \"{first}\" and \"{expansion}\"",
-                          file=f, line=line, col=col, context=f"{expansion} ({acronym})",
+                          f"`{shown}` is expanded as both \"{first}\" and \"{expansion}\"",
+                          file=f, line=line, col=col, context=f"{expansion} ({shown})",
                           fix="Use a single expansion throughout.")
