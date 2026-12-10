@@ -388,8 +388,9 @@ def test_domain_jargon_is_still_reported(tmp_path):
 def test_the_technology_list_holds_only_matchable_entries():
     # Only runs of 2-9 capitals ever reach ABB004, so an entry with a digit or
     # a lower-case letter would be dead weight that nobody would ever notice.
-    from mechcheck.rules.abbrev import _TECHNOLOGY
     import re
+
+    from mechcheck.rules.abbrev import _TECHNOLOGY
     bad = [w for w in _TECHNOLOGY if not re.fullmatch(r"[A-Z]{2,9}", w)]
     assert not bad, bad
 
@@ -607,6 +608,7 @@ def test_subfolder_main_resolves_inputs_and_graphics(tmp_path):
 
 def test_bio005_silent_when_network_outage_blocks_search(tmp_path, monkeypatch):
     import json
+
     from mechcheck.net import Fetcher
 
     monkeypatch.setenv("MECHCHECK_CACHE", str(tmp_path / "cache"))
@@ -728,3 +730,31 @@ def test_words_are_counted_between_spaces(tmp_path):
     body = (BS + "begin{abstract}\n" + " ".join(["and/or e.g. Dvořák"] * 80) + "\n"
             + BS + "end{abstract}\nBody text.")
     assert "MET003" not in fired(check(build(tmp_path, body), only=["MET003"]))
+
+
+# --------------------------------------------------------------------------- #
+# Found on the uxci documentation
+# --------------------------------------------------------------------------- #
+
+def test_a_creative_commons_licence_is_not_an_abbreviation(tmp_path):
+    body = "The OSF page releases the stimuli under CC BY 4.0 and the data under CC BY-NC-SA 4.0."
+    result = check(build(tmp_path, body), only=["ABB004"])
+    assert {f.data["acronym"] for f in result.findings} == {"OSF"}
+
+
+def test_a_camel_case_name_is_not_a_spelling_choice(tmp_path):
+    body = "The colour of each label stays fixed. ColorAide converts the colour of each button."
+    assert "STY008" not in fired(check(build(tmp_path, body), only=["STY008"]))
+    body = "The colour of each label stays fixed. The color of each button changes."
+    assert "STY008" in fired(check(build(tmp_path, body), only=["STY008"]))
+
+
+def test_a_compound_used_as_a_noun_is_not_compared_with_one_used_as_a_modifier(tmp_path):
+    body = ("Each action states the tap target size that reaches the required hit rate. "
+            "The three target-size rules merge into one action per element.")
+    assert "TRM003" not in fired(check(build(tmp_path, body), only=["TRM003"]))
+    body = "The target size is small on the first page. The target-size is large on the next."
+    assert "TRM003" in fired(check(build(tmp_path, body), only=["TRM003"]))
+    # "or" can join two modifiers, so the hyphenated compound still modifies.
+    body = "We ran task time predictions first. No product predicts task-time or touch-accuracy changes."
+    assert "TRM003" in fired(check(build(tmp_path, body), only=["TRM003"]))

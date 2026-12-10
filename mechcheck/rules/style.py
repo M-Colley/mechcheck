@@ -56,6 +56,8 @@ _US_UK_RE = re.compile(
     re.IGNORECASE,
 )
 
+_CAMEL_CASE = re.compile(r"[a-z][A-Z]")
+
 _CONTRACTIONS = re.compile(
     r"(?<![\w])((?:do(?:es)?|did|ca|wo|is|are|was|were|has|have|could|should|would)n't|"
     r"(?:it|there|that|let)'s|(?:we|they)'re|we've)(?![\w])",
@@ -333,6 +335,9 @@ def numeric_range_hyphen(ctx):
 def mixed_spelling(ctx):
     us_hits, uk_hits = [], []
     for m in _US_UK_RE.finditer(ctx.project.prose):
+        # 'ColorAide' and 'LicenseManager' are names, not spelling choices.
+        if _CAMEL_CASE.search(m.group(0)):
+            continue
         w = m.group(0).lower()
         if w.startswith("fulfill"):
             us_hits.append((12, m.start(), w, "fulfil"))
