@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import os
 
-import pytest
-
 import mechcheck.rules  # noqa: F401
 from mechcheck.config import Config
 from mechcheck.runner import run

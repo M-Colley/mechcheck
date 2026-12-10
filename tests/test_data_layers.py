@@ -184,7 +184,9 @@ def test_both_parsers_read_a_venue_pack_the_same_way(venue):
 
     raw = open(os.path.join(VENUE_DIR, venue + ".yaml"), encoding="utf-8").read()
     # PyYAML types a bare date; compare through a stable rendering.
-    render = lambda d: json.dumps(d, default=str, sort_keys=True)
+    def render(d):
+        return json.dumps(d, default=str, sort_keys=True)
+
     assert render(minyaml.loads_builtin(raw)) == render(minyaml.loads(raw))
 
 
@@ -352,7 +354,6 @@ def test_every_venue_pack_is_honest_about_its_provenance(venue):
 @pytest.mark.parametrize("venue", available_venues())
 def test_every_venue_pack_parses_with_the_restricted_parser(venue):
     """The packs must stay inside the subset that every reader can handle."""
-    path = os.path.join(os.path.dirname(load_venue.__module__ and ""), "")
     from mechcheck.config import VENUE_DIR
 
     raw = open(os.path.join(VENUE_DIR, venue + ".yaml"), encoding="utf-8").read()

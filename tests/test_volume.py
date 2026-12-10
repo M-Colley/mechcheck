@@ -9,8 +9,6 @@ how many problems there actually are.
 
 from __future__ import annotations
 
-import pytest
-
 import mechcheck.rules  # noqa: F401
 from mechcheck import report as reporters
 from mechcheck.config import Config

@@ -262,7 +262,7 @@ def dumps(data, indent: int = 0) -> str:
                 lines.append(f"{pad}{k}: []" if isinstance(v, list) else f"{pad}{k}:")
             else:
                 lines.append(f"{pad}{k}: {_emit_scalar(v)}")
-    return "\n".join(l for l in lines if l != "")
+    return "\n".join(line for line in lines if line != "")
 
 
 def _emit_scalar(v) -> str:
