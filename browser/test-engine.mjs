@@ -363,6 +363,18 @@ console.log("\nreal-paper false positives");
   // compound used as a noun.
   check("a Creative Commons licence is not an abbreviation",
         !(await fired(doc("The stimuli are released under CC BY 4.0 and the data under CC BY-NC-SA 4.0."))).has("ABB004"));
+  check("an SPDX licence id is not an abbreviation",
+        !(await fired(doc("The code is under CC-BY-4.0, the maps under CC-BY-3.0-IGO and the photos under CC0."))).has("ABB004"));
+  check("a word may give more than its first letter",
+        !(await fired(doc("The model was fitted by restricted maximum likelihood (REML). REML suits small samples. " +
+                          "An analysis of covariance (ANCOVA) adjusted for age. The ANCOVA used one covariate."))).has("ABB004"));
+  check("a parenthesis its words do not spell is still reported",
+        (await fired(doc("The model was fitted by restricted likelihood (REML). REML suits small samples."))).has("ABB004"));
+  const remlTwice = (await runChecks(doc("The model was fitted by restricted maximum likelihood (REML). REML suits small samples. " +
+                                         "Later the model was fitted by restricted maximum likelihood (REML) again."), opts))
+    .findings.filter(f => f.rule === "ABB001").map(f => f.context);
+  check("a definition starts at the first word that gives a letter",
+        remlTwice.length === 1 && remlTwice[0] === "restricted maximum likelihood (REML)", remlTwice.join("|"));
   check("a CamelCase name is not a spelling choice",
         !(await fired(doc("The colour of each label stays fixed. ColorAide converts the colour of each button."))).has("STY008"));
   check("a mixed spelling is still reported",

@@ -67,16 +67,21 @@ COMMON = {
 #: Roman numerals, units and other all-caps sequences that are not acronyms.
 _NOT_ACRONYM = re.compile(r"^(?:[IVXLCDM]+|[A-Z]|\d+[A-Z]*|[A-Z]{2}\d+)$")
 
+#: Up to eight words directly before a parenthesised abbreviation. The first
+#: word may be in lower case, as in "restricted maximum likelihood (REML)".
+#: _minimal_expansion drops the leading words that give no letter.
 _DEFINITION = re.compile(
-    r"(?P<expansion>(?:[A-Z][\w\-]*|of|the|for|and|in|on|to|a|an)"
-    r"(?:[ \-](?:[A-Za-z][\w\-]*|of|the|for|and|in|on|to|a|an)){0,7})"
+    r"(?<![\w-])(?P<expansion>[A-Za-z][\w\-]*(?:[ \-][A-Za-z][\w\-]*){0,7})"
     r"\s*\((?P<acronym>[A-Z][A-Za-z]{1,9}s?)\)")
 
 _ACRONYM_USE = re.compile(r"(?<![\w\\])([A-Z]{2,9})(s|es)?(?![\w])")
 
-#: A Creative Commons licence name: 'CC BY 4.0', 'CC BY-NC-SA'. Its parts
-#: name licence terms, which a reader does not need expanded.
-_CC_LICENCE = re.compile(r"(?<![\w-])CC[ \t~-]+(?:BY|NC|ND|SA)(?:[ \t~-]+(?:BY|NC|ND|SA))*(?![\w-])")
+#: A Creative Commons licence name: 'CC BY 4.0', 'CC BY-NC-SA' or the SPDX id
+#: 'CC-BY-3.0-IGO'. Its parts name licence terms, which a reader does not need
+#: expanded. 'CC0' never reaches the rule, because a digit follows the capitals.
+_CC_LICENCE = re.compile(
+    r"(?<![\w-])CC[ \t~-]+(?:BY|NC|ND|SA)(?:[ \t~-]+(?:BY|NC|ND|SA))*"
+    r"(?:[ \t~-]+[0-9]+(?:\.[0-9]+)*(?:-[A-Z]{2,3})?)?(?!\w)")
 
 #: Where a CamelCase word divides: between a lower-case letter or digit and a
 #: capital ("Open|Street|Map"), and before the last capital of a run that
@@ -107,12 +112,12 @@ def _definitions(ctx) -> dict:
     for m in _DEFINITION.finditer(ctx.project.prose):
         acronym = m.group("acronym").strip()
         expansion = " ".join(m.group("expansion").split())
-        initials = _initials(expansion)
         plural = acronym.endswith("s") and acronym[:-1].isupper()
         core = acronym[:-1] if plural else acronym
         # Require the expansion to actually produce the acronym, allowing for
-        # dropped articles ("Level of Automation (LoA)") and case differences.
-        if not _initials_match(initials, core):
+        # dropped articles ("Level of Automation (LoA)"), case differences and
+        # runs of letters ("restricted maximum likelihood (REML)").
+        if not _spells(expansion, core):
             continue
         # Keep only the words that actually produce the acronym. Without this,
         # "Later the Automated Driving System (ADS)" counts "Later the" as part
@@ -130,8 +135,12 @@ def _initials(words: str) -> str:
     ``OpenStreetMap`` gives O, S and M, so "OpenStreetMap (OSM)" is a
     definition. Spaces and hyphens separate words, as before.
     """
-    parts = _CAMEL_BOUNDARY.sub(" ", words).replace("-", " ").split()
-    return "".join(part[0] for part in parts)
+    return "".join(part[0] for part in _parts(words))
+
+
+def _parts(words: str) -> list[str]:
+    """Words of an expansion. Spaces, hyphens and CamelCase boundaries divide them."""
+    return _CAMEL_BOUNDARY.sub(" ", words).replace("-", " ").split()
 
 
 def _minimal_expansion(expansion: str, acronym: str):
@@ -147,8 +156,7 @@ def _minimal_expansion(expansion: str, acronym: str):
     # trimmed at all.
     for start in range(len(words) - 1, -1, -1):
         candidate = words[start:]
-        initials = _initials(" ".join(candidate))
-        if _initials_match(initials, acronym):
+        if _spells(" ".join(candidate), acronym):
             trimmed = " ".join(candidate)
             return trimmed, len(expansion) - len(trimmed)
     return expansion, 0
@@ -166,6 +174,35 @@ def _initials_match(initials: str, acronym: str) -> bool:
     # subsequence: every acronym letter appears in order among the initials
     it = iter(stripped)
     return all(ch in it for ch in a) and len(a) >= 2
+
+
+def _spells(expansion: str, acronym: str) -> bool:
+    """Whether the words of ``expansion`` give ``acronym``, in order.
+
+    Initials may skip words: "Level of Automation" gives LoA. A word may also
+    give a run of letters from its start: "REstricted Maximum Likelihood" gives
+    REML, and "ANalysis of COVAriance" gives ANCOVA.
+    """
+    if _initials_match(_initials(expansion), acronym):
+        return True
+    target = acronym.upper()
+    if len(target) < 2:
+        return False
+    # The positions in the acronym that the words so far can reach. A word
+    # gives nothing, or a run from its start that continues the acronym.
+    reached = {0}
+    for part in _parts(expansion):
+        word = part.upper()
+        longer = set()
+        for j in reached:
+            k = 0
+            while k < len(word) and j + k < len(target) and word[k] == target[j + k]:
+                k += 1
+                longer.add(j + k)
+        reached |= longer
+        if len(target) in reached:
+            return True
+    return False
 
 
 @rule("ABB001", "Abbreviation introduced more than once", Category.LANGUAGE, Severity.WARN,

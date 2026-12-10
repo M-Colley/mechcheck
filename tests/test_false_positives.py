@@ -737,9 +737,28 @@ def test_words_are_counted_between_spaces(tmp_path):
 # --------------------------------------------------------------------------- #
 
 def test_a_creative_commons_licence_is_not_an_abbreviation(tmp_path):
-    body = "The OSF page releases the stimuli under CC BY 4.0 and the data under CC BY-NC-SA 4.0."
+    body = ("The OSF page releases the stimuli under CC BY 4.0 and the data under CC BY-NC-SA 4.0. "
+            "The code is under CC-BY-4.0, the maps under CC-BY-3.0-IGO and the photos under CC0.")
     result = check(build(tmp_path, body), only=["ABB004"])
     assert {f.data["acronym"] for f in result.findings} == {"OSF"}
+
+
+def test_a_word_may_give_more_than_its_first_letter(tmp_path):
+    # REstricted Maximum Likelihood, ANalysis of COVAriance.
+    body = ("The model was fitted by restricted maximum likelihood (REML). REML suits small samples. "
+            "An analysis of covariance (ANCOVA) adjusted for age. The ANCOVA used one covariate.")
+    assert not check(build(tmp_path, body), only=["ABB002", "ABB003", "ABB004"]).findings
+    # The definition starts at the first word that gives a letter.
+    body += " Later the model was fitted by restricted maximum likelihood (REML) again."
+    repeated = check(build(tmp_path, body), only=["ABB001"]).findings
+    assert [f.context for f in repeated] == ["restricted maximum likelihood (REML)"]
+
+
+def test_a_parenthesis_its_words_do_not_spell_is_still_reported(tmp_path):
+    # No word gives the M of REML.
+    body = "The model was fitted by restricted likelihood (REML). REML suits small samples."
+    reported = {f.data["acronym"] for f in check(build(tmp_path, body), only=["ABB004"]).findings}
+    assert reported == {"REML"}
 
 
 def test_a_camel_case_name_is_not_a_spelling_choice(tmp_path):

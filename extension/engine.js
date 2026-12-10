@@ -2707,11 +2707,15 @@ const ABB_COMMON = new Set(["AI","API","CPU","GPU","CSV","PDF","HTML","HTTP","HT
   "IEC","ANSI","IETF","RFC","NIST","DIN","SAE","ITU","ISBN","ISSN","ORCID","APA"]);
 // \w is ASCII-only in JavaScript, even with the u flag, but it matches every
 // Unicode letter and digit in Python. [\p{L}\p{N}_] matches what Python's \w does.
-const ABB_DEF = /((?:[A-Z][\p{L}\p{N}_-]*|of|the|for|and|in|on|to|a|an)(?:[ -](?:[A-Za-z][\p{L}\p{N}_-]*|of|the|for|and|in|on|to|a|an)){0,7})\s*\(([A-Z][A-Za-z]{1,9}s?)\)/gu;
+/* Up to eight words directly before a parenthesised abbreviation. The first
+   word may be in lower case, as in "restricted maximum likelihood (REML)".
+   minimalExpansion drops the leading words that give no letter. */
+const ABB_DEF = /(?<![\p{L}\p{N}_-])([A-Za-z][\p{L}\p{N}_-]*(?:[ -][A-Za-z][\p{L}\p{N}_-]*){0,7})\s*\(([A-Z][A-Za-z]{1,9}s?)\)/gu;
 const ABB_USE = /(?<![\p{L}\p{N}_\\])([A-Z]{2,9})(?:s|es)?(?![\p{L}\p{N}_])/gu;
-/* A Creative Commons licence name: 'CC BY 4.0', 'CC BY-NC-SA'. Its parts
-   name licence terms, which a reader does not need expanded. */
-const ABB_CC_LICENCE = /(?<![\p{L}\p{N}_-])CC[ \t~-]+(?:BY|NC|ND|SA)(?:[ \t~-]+(?:BY|NC|ND|SA))*(?![\p{L}\p{N}_-])/gu;
+/* A Creative Commons licence name: 'CC BY 4.0', 'CC BY-NC-SA' or the SPDX id
+   'CC-BY-3.0-IGO'. Its parts name licence terms, which a reader does not need
+   expanded. 'CC0' never reaches the rule, because a digit follows the capitals. */
+const ABB_CC_LICENCE = /(?<![\p{L}\p{N}_-])CC[ \t~-]+(?:BY|NC|ND|SA)(?:[ \t~-]+(?:BY|NC|ND|SA))*(?:[ \t~-]+[0-9]+(?:\.[0-9]+)*(?:-[A-Z]{2,3})?)?(?![\p{L}\p{N}_])/gu;
 const NOT_ACRONYM = /^(?:[IVXLCDM]+|[A-Z]|\d+[A-Z]*|[A-Z]{2}\d+)$/;
 // Where a CamelCase word divides: between a lower-case letter or digit and a
 // capital ("Open|Street|Map"), and before the last capital of a run that
@@ -2726,8 +2730,11 @@ function abbManaged(ctx) {
 }
 /** First letter of each word, and of each part of a CamelCase word. */
 function abbInitials(words) {
-  return words.replace(ABB_CAMEL, " ").replace(/-/g, " ").split(/\s+/).filter(Boolean)
-    .map(w => w[0]).join("");
+  return abbParts(words).map(w => w[0]).join("");
+}
+/** Words of an expansion. Spaces, hyphens and CamelCase boundaries divide them. */
+function abbParts(words) {
+  return words.replace(ABB_CAMEL, " ").replace(/-/g, " ").split(/\s+/).filter(Boolean);
 }
 /** Shortest trailing run of words that still yields the acronym. */
 function minimalExpansion(expansion, acronym) {
@@ -2736,8 +2743,7 @@ function minimalExpansion(expansion, acronym) {
   // whole string first and trims nothing.
   for (let start = words.length - 1; start >= 0; start--) {
     const candidate = words.slice(start).join(" ");
-    const initials = abbInitials(candidate);
-    if (initialsMatch(initials, acronym))
+    if (abbSpells(candidate, acronym))
       return { expansion: candidate, trimmed: expansion.length - candidate.length };
   }
   return { expansion, trimmed: 0 };
@@ -2750,6 +2756,26 @@ function initialsMatch(initials, acronym) {
   for (const ch of a) { idx = i.indexOf(ch, idx); if (idx === -1) return false; idx++; }
   return a.length >= 2;
 }
+/* Whether the words of an expansion give the acronym, in order. Initials may
+   skip words: "Level of Automation" gives LoA. A word may also give a run of
+   letters from its start: "REstricted Maximum Likelihood" gives REML, and
+   "ANalysis of COVAriance" gives ANCOVA. */
+function abbSpells(expansion, acronym) {
+  if (initialsMatch(abbInitials(expansion), acronym)) return true;
+  const target = acronym.toUpperCase();
+  if (target.length < 2) return false;
+  // The positions in the acronym that the words so far can reach. A word
+  // gives nothing, or a run from its start that continues the acronym.
+  const reached = new Set([0]);
+  for (const part of abbParts(expansion)) {
+    const word = part.toUpperCase();
+    for (const j of [...reached])
+      for (let k = 0; k < word.length && j + k < target.length && word[k] === target[j + k]; k++)
+        reached.add(j + k + 1);
+    if (reached.has(target.length)) return true;
+  }
+  return false;
+}
 function abbDefinitions(ctx) {
   if (ctx.cache.abb) return ctx.cache.abb;
   const found = new Map();
@@ -2758,10 +2784,9 @@ function abbDefinitions(ctx) {
   while ((m = ABB_DEF.exec(ctx.project.prose)) !== null) {
     const acronym = m[2].trim();
     const expansion = m[1].split(/\s+/).filter(Boolean).join(" ");
-    const initials = abbInitials(expansion);
     const plural = /s$/.test(acronym) && acronym.slice(0, -1) === acronym.slice(0, -1).toUpperCase();
     const core = plural ? acronym.slice(0, -1) : acronym;
-    if (!initialsMatch(initials, core)) continue;
+    if (!abbSpells(expansion, core)) continue;
     // Keep only the words that actually produce the acronym: the pattern
     // allows stop-words, so "Later the Automated Driving System (ADS)" would
     // otherwise count "Later the" as part of the term -- and the auto-fix
