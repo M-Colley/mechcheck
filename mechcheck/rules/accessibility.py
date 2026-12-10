@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 import zlib
 
-from mechcheck.model import Category, Severity, rule
+from mechcheck.model import ALL_FORMATS, Category, Severity, rule
 from mechcheck.texsource import parse_commands
 
 #: Descriptions that technically exist but describe nothing.
@@ -120,7 +120,8 @@ def description_duplicates_caption(ctx):
 
 @rule("ACC004", "Meaning carried by colour alone", Category.ACCESSIBILITY, Severity.WARN,
       rationale="'the red line' is unreadable to a colour-blind reader and to anyone printing in greyscale -- about 8% of male readers.",
-      fix="Add a second cue: 'the red dashed line (baseline)'.")
+      fix="Add a second cue: 'the red dashed line (baseline)'.",
+      formats=ALL_FORMATS)
 def colour_only_reference(ctx):
     prose = ctx.project.prose
     for m in _COLOUR_ONLY.finditer(prose):

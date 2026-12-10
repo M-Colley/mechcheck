@@ -11,8 +11,9 @@ from __future__ import annotations
 import dataclasses
 import enum
 import fnmatch
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Iterable, Iterator, Sequence
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover
     from mechcheck.config import Config
@@ -29,7 +30,7 @@ class Severity(enum.IntEnum):
     NEVER = 900
 
     @classmethod
-    def parse(cls, value: object, default: "Severity" = None) -> "Severity":
+    def parse(cls, value: object, default: Severity = None) -> Severity:
         if isinstance(value, Severity):
             return value
         # YAML 1.1 reads a bare `off` or `no` as False: that is "never", not
@@ -105,7 +106,7 @@ class Finding:
     context: str | None = None
     fix: str | None = None
     #: Present only when the correction is unambiguous; see ``mechcheck fix``.
-    edit: "Edit | None" = None
+    edit: Edit | None = None
     # Free-form, used by reporters (e.g. the DOI a bib check resolved).
     data: dict = field(default_factory=dict)
 
@@ -154,6 +155,15 @@ class RuleMeta:
     profiles: tuple[str, ...] = ()
     #: Only meaningful for theses / only for papers, etc. Purely documentation.
     applies_to: str = "both"
+    #: Document formats the rule can judge. Most rules read LaTeX markup, so
+    #: the default is LaTeX only; a rule that reads only the words lists all.
+    formats: tuple[str, ...] = ("tex",)
+    #: Off unless a project enables it (``enable:`` or ``--enable``).
+    opt_in: bool = False
+
+
+#: LaTeX, Markdown and plain text.
+ALL_FORMATS = ("tex", "md", "txt")
 
 
 RuleFn = Callable[["RuleContext"], Iterable[Finding]]
@@ -212,6 +222,8 @@ def rule(
     needs_tool: str | None = None,
     profiles: tuple[str, ...] = (),
     applies_to: str = "both",
+    formats: tuple[str, ...] = ("tex",),
+    opt_in: bool = False,
 ) -> Callable[[RuleFn], RuleFn]:
     """Register a rule. The decorated function is returned unchanged."""
 
@@ -224,7 +236,7 @@ def rule(
             id=id, title=title, category=category, severity=severity,
             rationale=why,
             fix=fix, online=online, needs_build=needs_build, needs_tool=needs_tool,
-            profiles=profiles, applies_to=applies_to,
+            profiles=profiles, applies_to=applies_to, formats=tuple(formats), opt_in=opt_in,
         )
         REGISTRY.add(Rule(meta=meta, fn=fn))
         return fn
@@ -236,8 +248,8 @@ def rule(
 class RuleContext:
     """Everything the rules are allowed to look at."""
 
-    project: "TexProject"
-    config: "Config"
+    project: TexProject
+    config: Config
     root: str
     #: Populated only when a build is available (``--build-dir``).
     log_text: str | None = None
@@ -269,6 +281,11 @@ class RuleContext:
         if was != self.project.text[start:end]:
             return None
         if was.count("{") - was.count("}") != replacement.count("{") - replacement.count("}"):
+            return None
+        # Outside LaTeX only words are rewritten: a span that takes in code,
+        # maths, a link target or table syntax stays as it is.
+        if (getattr(self.project, "format", "tex") != "tex"
+                and self.project.prose[start:end] != self.project.text[start:end]):
             return None
         return Edit(file=path, start=a, end=b, replacement=replacement,
                     describe=describe or f"{was} -> {replacement}")

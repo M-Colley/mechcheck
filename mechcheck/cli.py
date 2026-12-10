@@ -1,6 +1,7 @@
 """Command line interface.
 
     mechcheck check .                     # what CI runs
+    mechcheck check docs/protocol.md      # one Markdown or plain-text document
     mechcheck check . --stage draft       # nothing blocks, everything is reported
     mechcheck check . --venue chi         # + CHI's submission requirements
     mechcheck rules --markdown            # regenerate docs/rules.md
@@ -16,8 +17,9 @@ import os
 import sys
 
 from mechcheck import report as reporters
-from mechcheck.config import Config, PROFILES, STAGES, available_venues
-from mechcheck.model import REGISTRY, Severity
+from mechcheck.config import PROFILES, STAGES, Config, available_venues
+from mechcheck.mdsource import FORMATS, MissingParser
+from mechcheck.model import REGISTRY
 from mechcheck.runner import run, write_baseline
 
 EXIT_OK = 0
@@ -25,17 +27,23 @@ EXIT_FINDINGS = 1
 EXIT_USAGE = 2
 EXIT_INTERNAL = 3
 
+#: File types the command line accepts as the document to check.
+DOCUMENT_TYPES = {".tex"} | set(FORMATS)
+
+PATH_HELP = "project root, or one .tex, .md or .txt document (default: .)"
+ENABLE_HELP = "also run a rule that is off by default, e.g. --enable STY022 (repeatable)"
+
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="mechcheck",
-        description="Mechanical checks for LaTeX theses and papers.",
+        description="Mechanical checks for LaTeX theses and papers, and for Markdown and plain-text documents.",
     )
     sub = p.add_subparsers(dest="command")
 
     check = sub.add_parser("check", help="run the checks")
-    check.add_argument("path", nargs="?", default=".", help="project root (default: .)")
-    check.add_argument("--main", help="main .tex file (default: auto-detect)")
+    check.add_argument("path", nargs="?", default=".", help=PATH_HELP)
+    check.add_argument("--main", help="main document: .tex, .md or .txt (default: auto-detect a .tex)")
     check.add_argument("--config", help="path to mechcheck.yaml")
     check.add_argument("--profile", choices=sorted(PROFILES), help="which rule set applies")
     check.add_argument("--stage", choices=sorted(STAGES),
@@ -48,6 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
                        help="additionally write another format, e.g. --also sarif=mechcheck.sarif")
     check.add_argument("--only", action="append", default=[], metavar="RULE",
                        help="run only these rules (repeatable)")
+    check.add_argument("--enable", action="append", default=[], metavar="RULE", help=ENABLE_HELP)
     check.add_argument("--offline", action="store_true", help="skip rules that need the network")
     check.add_argument("--build-dir", help="directory holding the compiled .pdf/.log")
     check.add_argument("--baseline", default=".mechcheck-baseline.json",
@@ -76,18 +85,20 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--force", action="store_true")
 
     fixp = sub.add_parser("fix", help="apply the fixes that are unambiguous")
-    fixp.add_argument("path", nargs="?", default=".")
+    fixp.add_argument("path", nargs="?", default=".", help=PATH_HELP)
+    fixp.add_argument("--main", help="main document: .tex, .md or .txt (default: auto-detect a .tex)")
     fixp.add_argument("--config")
     fixp.add_argument("--profile", choices=sorted(PROFILES))
     fixp.add_argument("--stage", choices=sorted(STAGES))
     fixp.add_argument("--venue")
     fixp.add_argument("--only", action="append", default=[], metavar="RULE",
                       help="fix only these rules (repeatable)")
+    fixp.add_argument("--enable", action="append", default=[], metavar="RULE", help=ENABLE_HELP)
     fixp.add_argument("--dry-run", action="store_true",
                       help="show what would change and write nothing")
 
     base = sub.add_parser("baseline", help="freeze current findings so only new ones fail")
-    base.add_argument("path", nargs="?", default=".")
+    base.add_argument("path", nargs="?", default=".", help=PATH_HELP)
     base.add_argument("--config")
     base.add_argument("--profile", choices=sorted(PROFILES))
     base.add_argument("--venue")
@@ -95,7 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
     base.add_argument("--out", default=".mechcheck-baseline.json")
 
     terms = sub.add_parser("terms", help="the concepts this document has more than one name for")
-    terms.add_argument("path", nargs="?", default=".")
+    terms.add_argument("path", nargs="?", default=".", help=PATH_HELP)
     terms.add_argument("--config")
     terms.add_argument("--main")
     terms.add_argument("--profile", choices=sorted(PROFILES))
@@ -119,13 +130,43 @@ def _overrides(args) -> dict:
     return out
 
 
+def _target(args) -> str | None:
+    """The project root. A document given as the path becomes ``--main``.
+
+    ``mechcheck check docs/protocol.md`` reads that one document, and its
+    folder is the root, so a mechcheck.yaml next to it applies.
+    """
+    path = os.path.abspath(args.path)
+    if os.path.isfile(path):
+        if os.path.splitext(path)[1].lower() not in DOCUMENT_TYPES:
+            print(f"mechcheck: cannot read {os.path.basename(path)}: "
+                  f"documents are {', '.join(sorted(DOCUMENT_TYPES))}", file=sys.stderr)
+            return None
+        if getattr(args, "main", None):
+            print("mechcheck: name the document as the path or with --main, not both", file=sys.stderr)
+            return None
+        args.main = os.path.basename(path)
+        return os.path.dirname(path)
+    if not os.path.isdir(path):
+        print(f"mechcheck: not a directory: {path}", file=sys.stderr)
+        return None
+    return path
+
+
+def _with_enabled(config, args):
+    """``--enable`` adds to the project's ``enable:`` list instead of replacing it."""
+    extra = [r.strip().upper() for r in getattr(args, "enable", None) or [] if r.strip()]
+    if extra:
+        config.data["enable"] = list(config.data.get("enable") or []) + extra
+    return config
+
+
 def cmd_check(args) -> int:
-    root = os.path.abspath(args.path)
-    if not os.path.isdir(root):
-        print(f"mechcheck: not a directory: {root}", file=sys.stderr)
+    root = _target(args)
+    if root is None:
         return EXIT_USAGE
 
-    config = Config.load(root, explicit=args.config, overrides=_overrides(args))
+    config = _with_enabled(Config.load(root, explicit=args.config, overrides=_overrides(args)), args)
     baseline = None if args.no_baseline else os.path.join(root, args.baseline)
     if _bad_usage(root, args, config):
         return EXIT_USAGE
@@ -171,7 +212,8 @@ def cmd_check(args) -> int:
 
 def _bad_usage(root: str, args, config) -> bool:
     """An unknown --only rule or a --main that does not exist used to run nothing and pass."""
-    unknown = [r for r in getattr(args, "only", []) or [] if REGISTRY.get(r.strip().upper()) is None]
+    named = (getattr(args, "only", None) or []) + (getattr(args, "enable", None) or [])
+    unknown = [r for r in named if REGISTRY.get(r.strip().upper()) is None]
     if unknown:
         print(f"mechcheck: no such rule: {', '.join(unknown)} (see `mechcheck rules`)", file=sys.stderr)
         return True
@@ -205,9 +247,14 @@ def cmd_rules(args) -> int:
             flags.append("build")
         if m.needs_tool:
             flags.append(m.needs_tool)
+        if "md" in m.formats:
+            flags.append("md, txt")
+        if m.opt_in:
+            flags.append("opt-in")
         suffix = f"  [{', '.join(flags)}]" if flags else ""
         print(f"{m.id:<8} {m.severity.label:<5} {m.category.value:<14} {m.title}{suffix}")
-    print(f"\n{len(REGISTRY)} rules")
+    print(f"\n{len(REGISTRY)} rules; [md, txt] also read Markdown and plain text; "
+          "[opt-in] runs only when enabled")
     return EXIT_OK
 
 
@@ -227,11 +274,17 @@ def cmd_explain(args) -> int:
         print("  needs      a compiled PDF/log")
     if m.needs_tool:
         print(f"  needs      `{m.needs_tool}` on PATH")
+    names = {"tex": "LaTeX", "md": "Markdown", "txt": "plain text"}
+    print(f"  formats    {', '.join(names.get(f, f) for f in m.formats)}")
+    if m.opt_in:
+        print(f"  off        unless enabled: `enable: [{m.id}]` or --enable {m.id}")
     print(f"\n  why    {m.rationale}")
     if m.fix:
         print(f"  fix    {m.fix}")
     print(f"\n  silence one occurrence:  % mechcheck: off {m.id} -- your reason")
     print(f"  silence a whole file:    % mechcheck: off-file {m.id} -- your reason")
+    if "md" in m.formats:
+        print(f"  in Markdown or text:     <!-- mechcheck: off {m.id} -- your reason -->")
     return EXIT_OK
 
 
@@ -263,11 +316,10 @@ def cmd_init(args) -> int:
 def cmd_fix(args) -> int:
     from mechcheck import fixer
 
-    root = os.path.abspath(args.path)
-    if not os.path.isdir(root):
-        print(f"mechcheck: not a directory: {root}", file=sys.stderr)
+    root = _target(args)
+    if root is None:
         return EXIT_USAGE
-    config = Config.load(root, explicit=args.config, overrides=_overrides(args))
+    config = _with_enabled(Config.load(root, explicit=args.config, overrides=_overrides(args)), args)
     if _bad_usage(root, args, config):
         return EXIT_USAGE
     report = fixer.fix(root, config, run, only=args.only, offline=True,
@@ -280,9 +332,8 @@ def cmd_terms(args) -> int:
     """Survey the vocabulary, so a group can write its own from a real thesis."""
     from mechcheck.rules.terminology import render_survey
 
-    root = os.path.abspath(args.path)
-    if not os.path.isdir(root):
-        print(f"mechcheck: not a directory: {root}", file=sys.stderr)
+    root = _target(args)
+    if root is None:
         return EXIT_USAGE
     config = Config.load(root, explicit=args.config, overrides=_overrides(args))
     # One rule is enough to build the project; the survey does its own reading.
@@ -292,7 +343,9 @@ def cmd_terms(args) -> int:
 
 
 def cmd_baseline(args) -> int:
-    root = os.path.abspath(args.path)
+    root = _target(args)
+    if root is None:
+        return EXIT_USAGE
     config = Config.load(root, explicit=args.config, overrides=_overrides(args))
     result = run(root, config, offline=args.offline, baseline=None)
     path = os.path.join(root, args.out)
@@ -331,6 +384,9 @@ def main(argv=None) -> int:
     try:
         return handlers[args.command](args)
     except KeyboardInterrupt:
+        return EXIT_USAGE
+    except MissingParser as exc:
+        print(f"mechcheck: {exc}", file=sys.stderr)
         return EXIT_USAGE
     except Exception as exc:  # exit 1 means "findings"; a crash must not look like that
         import traceback

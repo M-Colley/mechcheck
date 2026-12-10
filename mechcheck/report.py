@@ -62,7 +62,7 @@ def render_text(result, color: bool | None = None, show_fix: bool = True) -> str
                 fix = f"      fix: {f.fix}"
                 out.append(f"{_DIM}{fix}{_RESET}" if use_color else fix)
 
-    for rule_id, held in sorted(getattr(result, "truncated_by_rule", lambda: {})().items()):
+    for rule_id, held in sorted(getattr(result, "truncated_by_rule", dict)().items()):
         out.append(f"  … and {held} more {rule_id}. `mechcheck explain {rule_id}` says why, "
                    f"or raise max_per_rule to list them all.")
 
@@ -152,7 +152,7 @@ def render_markdown(result, title: str = "mechcheck", max_rows: int = 60) -> str
     else:
         bits.append("_No mechanical issues found._")
 
-    held = getattr(result, "truncated_by_rule", lambda: {})()
+    held = getattr(result, "truncated_by_rule", dict)()
     if held:
         bits.append("")
         bits.append("**Repeated findings, listed once each:** "
@@ -260,7 +260,15 @@ def render_rules_md() -> str:
            "Every rule can be switched off for one line with a source comment:", "",
            "```latex",
            "\\includegraphics{decorative-divider}  % mechcheck: off FIG002 -- decorative, no content to describe",
-           "```", ""]
+           "```", "",
+           ("Rules marked *Markdown, text* also check Markdown and plain-text documents. "
+            "All other rules read LaTeX only. "
+            "In a Markdown or plain-text document, the comment is an HTML comment:"), "",
+           "```markdown",
+           "We don't skip this.  <!-- mechcheck: off STY009 -- quoted speech -->",
+           "```", "",
+           ("Rules marked *opt-in* run only when enabled: `enable: [STY022]` in mechcheck.yaml, "
+            "or `--enable STY022` on the command line."), ""]
     for cat in sorted(by_cat):
         out.append(f"## {cat}")
         out.append("")
@@ -275,6 +283,10 @@ def render_rules_md() -> str:
                 flags.append("needs build")
             if m.needs_tool:
                 flags.append(f"needs {m.needs_tool}")
+            if "md" in m.formats:
+                flags.append("Markdown, text")
+            if m.opt_in:
+                flags.append("opt-in")
             sev = m.severity.label + (f" ({', '.join(flags)})" if flags else "")
             out.append(f"| `{m.id}` | {sev} | {m.title} | {m.rationale} | {m.fix} |")
         out.append("")

@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field
 
 from mechcheck import minyaml
+from mechcheck.mdsource import document_format
 from mechcheck.model import Severity
 
 CONFIG_NAMES = ("mechcheck.yaml", "mechcheck.yml", ".mechcheck.yaml", ".mechcheck.yml")
@@ -171,7 +172,7 @@ class Config:
     # -- loading ----------------------------------------------------------- #
 
     @classmethod
-    def load(cls, root: str, explicit: str | None = None, overrides: dict | None = None) -> "Config":
+    def load(cls, root: str, explicit: str | None = None, overrides: dict | None = None) -> Config:
         # deepcopy, not dict(): _merge writes into nested dicts, so a shallow
         # copy would let one project's severity overrides leak into every later
         # Config in the same process -- which is exactly what the weekly digest
@@ -185,8 +186,12 @@ class Config:
 
         # By key, not by truthiness: `venue: null` in a project's file is an
         # explicit "no venue" and has to beat the default, which a chain of
-        # `or` would silently skip over.
-        venue_name = data["venue"]
+        # `or` would silently skip over. A venue pack describes a LaTeX
+        # submission, so a Markdown or plain-text document has none unless
+        # one is named: CHI's double-anonymous review would otherwise report
+        # every repository link in a README.
+        main = (overrides or {}).get("main") or user.get("main")
+        venue_name = data["venue"] if document_format(main) == "tex" else None
         for layer in ((overrides or {}), user, profile):
             if "venue" in layer:
                 venue_name = layer["venue"]
@@ -317,7 +322,8 @@ class Config:
                 return value
         return None
 
-    def enabled(self, rule_id: str) -> bool:
+    def enabled(self, rule_id: str, default: bool = True) -> bool:
+        """``default`` is False for a rule that is off unless a project enables it."""
         enable = [str(p) for p in (self.data.get("enable") or [])]
         disable = [str(p) for p in (self.data.get("disable") or [])]
         if any(_glob(rule_id, p) for p in enable):
@@ -328,7 +334,7 @@ class Config:
         own = self._own_severity(rule_id)
         if own is not None and Severity.parse(own, Severity.WARN) is Severity.NEVER:
             return False
-        return True
+        return default
 
     def venue_field(self, *path, default=None):
         """Read a nested value out of the venue pack, e.g. ``('length', 'pages')``."""

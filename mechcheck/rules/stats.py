@@ -27,10 +27,9 @@ The remaining findings are arithmetic. `mechcheck explain STA001` says so.
 
 from __future__ import annotations
 
-import math
 import re
 
-from mechcheck.model import Category, Severity, rule
+from mechcheck.model import ALL_FORMATS, Category, Severity, rule
 from mechcheck.stats import TESTS, rounding_interval
 
 #: One reported test: a statistic, its degrees of freedom, and the p beside
@@ -140,7 +139,8 @@ def _decision_differs(p_low: float, p_high: float, op: str, reported: str,
 @rule("STA001", "Reported p-value does not match the test statistic", Category.STATS,
       Severity.WARN,
       rationale="A transposed digit in a p-value cannot be seen by reading; the only way to notice is to compute the p-value again from the statistic and its degrees of freedom. Where the two disagree, one of the numbers in that sentence is wrong.",
-      fix="Recompute the p-value from the test statistic, and correct whichever number is wrong. If the test was one-tailed, say so in the text.")
+      fix="Recompute the p-value from the test statistic, and correct whichever number is wrong. If the test was one-tailed, say so in the text.",
+      formats=ALL_FORMATS)
 def inconsistent_p_value(ctx):
     alpha = float(ctx.opt("STA001", "alpha", 0.05) or 0.05)
     for m in _TEST_REPORT.finditer(ctx.project.text):
@@ -174,7 +174,8 @@ def inconsistent_p_value(ctx):
 
 @rule("STA002", "A p-value that cannot exist", Category.STATS, Severity.WARN,
       rationale="A p-value is a probability: it is never exactly zero, never negative, and never above one. 'p = .000' is a rounded value printed by software, and it hides how small the p-value actually was.",
-      fix="Write p < .001 for a very small p-value, and check the others against your output.")
+      fix="Write p < .001 for a very small p-value, and check the others against your output.",
+      formats=ALL_FORMATS)
 def impossible_p_value(ctx):
     for m in _ANY_P.finditer(ctx.project.text):
         op, text = m.group("op"), m.group("p")

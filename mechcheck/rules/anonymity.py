@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from mechcheck.model import Category, Severity, rule
+from mechcheck.model import ALL_FORMATS, Category, Severity, rule
 
 _SELF_REFERENCE = re.compile(
     r"\b(?:(?:in|from|of|see|cf\.?)\s+)?(?:our|the\s+authors'?)\s+"
@@ -142,7 +142,8 @@ def acknowledgements_present(ctx):
 
 @rule("ANON003", "Identifying link", Category.ANONYMITY, Severity.ERROR,
       rationale="A repository or project URL under your own account de-anonymises the submission in one click.",
-      fix="Use an anonymised mirror (anonymous.4open.science, an anonymous OSF view-only link) for review.")
+      fix="Use an anonymised mirror (anonymous.4open.science, an anonymous OSF view-only link) for review.",
+      formats=ALL_FORMATS)
 def identifying_link(ctx):
     if not _is_anonymous_stage(ctx):
         return
@@ -185,7 +186,8 @@ def _author_tokens(ctx) -> set:
 
 @rule("ANON004", "Funding statement in an anonymous submission", Category.ANONYMITY, Severity.WARN,
       rationale="A named grant identifies the group as precisely as a name does.",
-      fix="Move the funding statement to the camera-ready version.")
+      fix="Move the funding statement to the camera-ready version.",
+      formats=ALL_FORMATS)
 def funding_statement(ctx):
     if not _is_anonymous_stage(ctx):
         return
@@ -208,7 +210,8 @@ def funding_statement(ctx):
 
 @rule("ANON005", "Self-citation phrased in the first person", Category.ANONYMITY, Severity.WARN,
       rationale="'In our previous work [12]' tells the reviewer exactly who wrote this. Venues ask you to cite your own work in the third person instead.",
-      fix="Rewrite as 'Prior work [12] showed ...'. Note that ASSETS explicitly asks you NOT to anonymise the citation itself.")
+      fix="Rewrite as 'Prior work [12] showed ...'. Note that ASSETS explicitly asks you NOT to anonymise the citation itself.",
+      formats=ALL_FORMATS)
 def first_person_self_citation(ctx):
     if not _is_anonymous_stage(ctx):
         return
