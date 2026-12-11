@@ -12,8 +12,6 @@ server that refuses a robot has not said the link is broken.
 
 from __future__ import annotations
 
-import os
-
 import pytest
 
 import mechcheck.rules  # noqa: F401

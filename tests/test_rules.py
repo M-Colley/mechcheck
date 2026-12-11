@@ -7,8 +7,6 @@ cases matter more than the positive ones.
 
 from __future__ import annotations
 
-import os
-
 import pytest
 
 import mechcheck.rules  # noqa: F401  (registers the rules)

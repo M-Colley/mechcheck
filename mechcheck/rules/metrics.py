@@ -14,7 +14,6 @@ import re
 import subprocess
 
 from mechcheck.model import Category, Severity, rule
-from mechcheck.rules.bib import entries
 
 #: Sections whose whole purpose is to be short. Comparing them against the
 #: median length of a Results section says nothing.
