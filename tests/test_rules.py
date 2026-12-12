@@ -291,3 +291,14 @@ def test_every_rule_documents_itself(rule):
     assert rule.meta.title
     assert rule.meta.rationale, f"{rule.id} has no rationale"
     assert len(rule.meta.rationale) > 20, f"{rule.id} rationale is too thin"
+
+
+@pytest.mark.parametrize("quoted", [r"\lq\lq Example.\rq\rq", r"\lq Example?\rq", r"\lq\lq Example!\rq\rq"])
+def test_paragraph_ending_with_quoted_sentence(tmp_path, quoted):
+    root = build(tmp_path, "The label reads " + quoted + "\n\nNext paragraph.")
+    assert "STY013" not in rules_fired(check(root, only=["STY013"]))
+
+
+def test_paragraph_break_after_unfinished_quote(tmp_path):
+    root = build(tmp_path, r"The label reads \lq\lq Example\rq\rq" + "\n\nand continues.")
+    assert "STY013" in rules_fired(check(root, only=["STY013"]))

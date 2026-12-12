@@ -2966,7 +2966,7 @@ const STY_FIG_LONG_RE = /(?<![\p{L}\p{N}_])Figures?(?![\p{L}\p{N}_])/gu;
 const STY_FIG_SHORT_RE = /(?<![\p{L}\p{N}_])Figs?\./gu;
 const STY_COMMA_RE = /(?<![\p{L}\p{N}_])(e\.g\.|i\.e\.|cf\.|et al\.)(?![,)\\])\s/gu;
 const STY_SENTENCE_RE = /[^.!?]+(?:[.!?]|$)/g;
-const STY_MID_SENTENCE_END_RE = /[.!?:;}\]%\\,-]$|\\[)\]]$/;
+const STY_MID_SENTENCE_END_RE = /[.!?:;}\]%\\,-]$|\\[)\]]$|[.!?](?:\\rq){1,2}$/;
 const STY_MID_SENTENCE_CMD_RE = /\\(item|end|begin|section|subsection|subsubsection|chapter|paragraph|caption|label)/;
 const STY_PERCENT_RE = /\d\s*%(?!\s*mechcheck)/;
 /* German articles repeat by grammar: "Die Personen, die die Aufgabe gelöst haben". */
