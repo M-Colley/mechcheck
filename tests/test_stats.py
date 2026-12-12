@@ -194,6 +194,23 @@ def test_a_one_tailed_p_is_not_called_an_error(tmp_path):
     assert "STA001" not in fired(check(tmp_path, "One-tailed, t(48) = 2.13, p = .019."))
 
 
+@pytest.mark.parametrize("body", [
+    "It did not hold, t(3) = 0.47, Holm p = 1.000.",
+    "It held, t(48) = 2.13, Holm-adjusted p = .19.",
+    "There was an effect, F(2, 46) = 4.71, Bonferroni-corrected p = .084.",
+    "It held, t(48) = 2.13, adjusted p = .19.",
+    "It held, $t(48) = 2.13$, Holm-adjusted $p = .19$.",
+])
+def test_a_p_adjusted_for_multiple_comparisons_is_not_recomputed(tmp_path, body):
+    """The adjusted p depends on the other tests of its family."""
+    assert "STA001" not in fired(check(tmp_path, body))
+
+
+def test_an_unadjusted_p_is_still_checked(tmp_path):
+    body = "It held, t(48) = 2.13, unadjusted p = .0038, Holm p = .011."
+    assert "STA001" in fired(check(tmp_path, body, only=["STA001"]))
+
+
 def test_an_f_test_gets_no_one_tailed_allowance(tmp_path):
     """F is one-tailed already, so halving it explains nothing."""
     result = check(tmp_path, "It held, F(2, 46) = 4.71, p = .0069.", only=["STA001"])
