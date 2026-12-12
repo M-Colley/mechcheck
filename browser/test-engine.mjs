@@ -1404,6 +1404,13 @@ console.log("\nfalse positives, November 2026 (the same cases as tests/test_fals
   const run = async (files, o = {}) => runChecks(files, { profile: "paper", verify: false, maxPerRule: 0, ...o });
   const rules = async (files, o) => new Set((await run(files, o)).findings.map(f => f.rule));
 
+  for (const ending of [".\\rq\\rq", "?\\rq", "!\\rq\\rq", "\\rq\\rq"]) {
+    const open = ending.endsWith("\\rq\\rq") ? "\\lq\\lq" : "\\lq";
+    const body = "The label reads " + open + " Example" + ending + "\n\nNext paragraph.";
+    const found = await rules(project({ "main.tex": doc(body) }));
+    check("STY013 closing quotation " + ending, found.has("STY013") === (ending === "\\rq\\rq"));
+  }
+
   // STY003: maths between two words is text the reader sees (#3)
   check("STY003 words either side of maths are not a repeat",
         !(await rules(project({ "main.tex": doc(String.raw`The intervals were $[0.1, 0.2]$ for one arm, and $[0.3, 0.4]$ and $[0.5, 0.6]$ for the others, and \(x\) and \(y\).`) }))).has("STY003"));
