@@ -2964,8 +2964,10 @@ const ABB_COMMON = new Set(["AI","API","CPU","GPU","CSV","PDF","HTML","HTTP","HT
 // Unicode letter and digit in Python. [\p{L}\p{N}_] matches what Python's \w does.
 /* Up to eight words directly before a parenthesised abbreviation. The first
    word may be in lower case, as in "restricted maximum likelihood (REML)".
-   minimalExpansion drops the leading words that give no letter. */
-const ABB_DEF = /(?<![\p{L}\p{N}_-])([A-Za-z][\p{L}\p{N}_-]*(?:[ -][A-Za-z][\p{L}\p{N}_-]*){0,7})\s*\(([A-Z][A-Za-z]{1,9}s?)\)/gu;
+   minimalExpansion drops the leading words that give no letter. The
+   parentheses may go on after a semicolon or comma, as in "Car Learning to
+   Act (CARLA; Dosovitskiy et al., 2017)". That rest is the tail. */
+const ABB_DEF = /(?<![\p{L}\p{N}_-])([A-Za-z][\p{L}\p{N}_-]*(?:[ -][A-Za-z][\p{L}\p{N}_-]*){0,7})\s*\(([A-Z][A-Za-z]{1,9}s?)([;,][^()]*)?\)/gu;
 const ABB_USE = /(?<![\p{L}\p{N}_\\])([A-Z]{2,9})(?:s|es)?(?![\p{L}\p{N}_])/gu;
 /* A Creative Commons licence name: 'CC BY 4.0', 'CC BY-NC-SA' or the SPDX id
    'CC-BY-3.0-IGO'. Its parts name licence terms, which a reader does not need
@@ -3052,7 +3054,7 @@ function abbDefinitions(ctx) {
     if (!found.has(key)) found.set(key, []);
     found.get(key).push({ at: m.index + m[0].lastIndexOf("("), expansion: trim.expansion,
                           start: m.index + trim.trimmed, end: m.index + m[0].length,
-                          asWritten: acronym });
+                          asWritten: acronym, tail: (m[3] || "").replace(/^[;,]/, "").trim() });
   }
   ctx.cache.abb = found;
   return found;
@@ -3076,11 +3078,13 @@ rule({ id:"ABB001", title:"Abbreviation introduced more than once", cat:"languag
       const first = ctx.project.locate(occ[0].at);
       for (const o of occ.slice(1)) {
         const shown = abbCore(acronym, o.asWritten);
+        // A citation or note after the abbreviation stays in its parentheses.
+        const short = o.tail ? `${o.asWritten} (${o.tail})` : o.asWritten;
         ctx.add("ABB001", `\`${shown}\` was already introduced at ${first.file}:${first.line}`,
           { at: o.at, context: `${o.expansion} (${shown})`,
             fix: `Delete this expansion and write just \`${shown}\`.`,
-            edit: ctx.editSpan(o.start, o.end, o.asWritten,
-                               `${o.expansion} (${o.asWritten}) -> ${o.asWritten}`) });
+            edit: ctx.editSpan(o.start, o.end, short,
+                               `${o.expansion} (${o.asWritten}) -> ${short}`) });
       }
     }}});
 

@@ -356,6 +356,17 @@ console.log("\nreal-paper false positives");
         !(await fired(doc("Roads come from OpenStreetMap (OSM). OSM labels are noisy."))).has("ABB004"));
   check("a CamelCase term among other words introduces its abbreviation",
         !(await fired(doc("The pipeline runs on GitHub Actions (GHA). GHA is free for public projects."))).has("ABB004"));
+  // ABB004 and ABB001: a citation after the abbreviation inside its parentheses.
+  check("a citation inside the parentheses still introduces the abbreviation",
+        !(await fired(doc("The simulator Car Learning to Act (CARLA; Dosovitskiy et al., 2017) loads " +
+                          "the maps. CARLA renders them."))).has("ABB004"));
+  {
+    const again = (await runChecks(doc("Car Learning to Act (CARLA) is a simulator. The CARLA maps load fast. " +
+                                       "Later Car Learning to Act (CARLA; Dosovitskiy et al., 2017) loads them again."),
+                                   opts)).findings.filter(f => f.rule === "ABB001");
+    check("a reintroduction with a citation keeps the citation",
+          again.length === 1 && again[0].edit && again[0].edit.replacement === "CARLA (Dosovitskiy et al., 2017)");
+  }
   check("initials that the parts do not spell are still reported",
         (await fired(doc("Roads come from OpenStreetMap (MSO). MSO labels are noisy."))).has("ABB004"));
 
