@@ -300,9 +300,8 @@ def _words(ctx) -> list:
 
 
 #: Words that cannot be the noun a compound modifies: "the target size that
-#: reaches" uses the compound as a noun. Coordinators (and, or, nor, but, yet)
-#: are not listed: they can join two modifiers, as in "task-time or
-#: touch-accuracy changes".
+#: reaches" uses the compound as a noun. Coordinators are not listed: they
+#: have their own position (see `_COORDINATORS`).
 _FUNCTION_WORDS = frozenset([
     "a", "about", "above", "across", "after", "against", "all", "along", "also", "although",
     "am", "among", "an", "any", "are", "around", "as", "at", "be", "because", "been", "before",
@@ -316,20 +315,28 @@ _FUNCTION_WORDS = frozenset([
     "whom", "whose", "will", "with", "within", "without", "would", "you", "your",
 ])
 
+#: A coordinator can join two modifiers ("task-time or touch-accuracy
+#: changes") or two noun phrases ("one session per user and one practice
+#: block"), so a compound before one is neither a modifier nor a noun.
+_COORDINATORS = frozenset(["and", "but", "nor", "or", "yet"])
+
 
 def _position(prose: str, end: int) -> str | None:
-    """Where a compound stands: before a noun, before a function word, or neither.
+    """Where a compound stands: before a noun, a function word, a coordinator, or none.
 
     English hyphenates a compound that modifies the following noun and leaves
     it open otherwise, so "a real-time system" and "runs in real time" are
     both correct. Only occurrences in the same position can be compared. A
     compound before a function word is a noun ("the target size that ..."),
-    and one before any other word is taken to modify it.
+    and one before any other word except a coordinator is taken to modify it.
     """
     m = re.match(r"[ \n]*([A-Za-z]{2,})", prose[end:end + 40])
     if m is None:
         return None
-    return "function" if m.group(1).lower() in _FUNCTION_WORDS else "attributive"
+    word = m.group(1).lower()
+    if word in _FUNCTION_WORDS:
+        return "function"
+    return "coordinated" if word in _COORDINATORS else "attributive"
 
 
 @rule("TRM003", "One term spelled two ways", Category.TERMINOLOGY, Severity.INFO,
@@ -380,8 +387,11 @@ def mixed_hyphenation(ctx):
         # English grammar can explain. Compare only like positions.
         if not closed:
             hyphen, spaced = f"{pair[0]}-{pair[1]}", f"{pair[0]} {pair[1]}"
-            for place in ("attributive", "function"):
-                hyphen_spots = [p for p in forms[hyphen] if _position(prose, p[1]) == place]
+            for place in ("attributive", "coordinated", "function"):
+                # The hyphen itself marks a modifier, so a hyphenated
+                # compound before a coordinator also counts as one.
+                places = {place, "coordinated"} if place == "attributive" else {place}
+                hyphen_spots = [p for p in forms[hyphen] if _position(prose, p[1]) in places]
                 open_spots = [p for p in forms[spaced] if _position(prose, p[1]) == place]
                 if hyphen_spots and open_spots:
                     present = {hyphen: hyphen_spots, spaced: open_spots}
