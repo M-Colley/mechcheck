@@ -372,6 +372,12 @@ def test_protocol_and_format_names_need_no_introduction(tmp_path):
     assert "ABB004" not in fired(check(build(tmp_path, body), only=["ABB004"]))
 
 
+def test_a_citation_inside_the_parentheses_still_introduces_the_abbreviation(tmp_path):
+    body = ("The simulator Car Learning to Act (CARLA; Dosovitskiy et al., 2017) loads "
+            "the maps. CARLA renders them.")
+    assert "ABB004" not in fired(check(build(tmp_path, body), only=["ABB004"]))
+
+
 def test_standards_bodies_need_no_introduction(tmp_path):
     body = "The format follows an ISO standard, an IETF RFC and an ANSI profile."
     assert "ABB004" not in fired(check(build(tmp_path, body), only=["ABB004"]))

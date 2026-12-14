@@ -75,10 +75,12 @@ _NOT_ACRONYM = re.compile(r"^(?:[IVXLCDM]+|[A-Z]|\d+[A-Z]*|[A-Z]{2}\d+)$")
 
 #: Up to eight words directly before a parenthesised abbreviation. The first
 #: word may be in lower case, as in "restricted maximum likelihood (REML)".
-#: _minimal_expansion drops the leading words that give no letter.
+#: _minimal_expansion drops the leading words that give no letter. The
+#: parentheses may go on after a semicolon or comma, as in "Car Learning to
+#: Act (CARLA; Dosovitskiy et al., 2017)". That rest is the ``tail``.
 _DEFINITION = re.compile(
     r"(?<![\w-])(?P<expansion>[A-Za-z][\w\-]*(?:[ \-][A-Za-z][\w\-]*){0,7})"
-    r"\s*\((?P<acronym>[A-Z][A-Za-z]{1,9}s?)\)")
+    r"\s*\((?P<acronym>[A-Z][A-Za-z]{1,9}s?)(?P<tail>[;,][^()]*)?\)")
 
 _ACRONYM_USE = re.compile(r"(?<![\w\\])([A-Z]{2,9})(s|es)?(?![\w])")
 
@@ -110,7 +112,7 @@ def _ignored(ctx) -> set:
 
 
 def _definitions(ctx) -> dict:
-    """Map acronym -> list of (acronym_at, expansion, start, end, as_written)."""
+    """Map acronym -> list of (acronym_at, expansion, start, end, as_written, tail)."""
     cached = ctx.cache.get("abbrev_definitions")
     if cached is not None:
         return cached
@@ -130,8 +132,9 @@ def _definitions(ctx) -> dict:
         # "Later the Automated Driving System (ADS)" counts "Later the" as part
         # of the term -- and the auto-fix would delete those words.
         expansion, trimmed_by = _minimal_expansion(expansion, core)
+        tail = (m.group("tail") or "").lstrip(";,").strip()
         found[core.upper()].append(
-            (m.start("acronym"), expansion, m.start() + trimmed_by, m.end(), acronym))
+            (m.start("acronym"), expansion, m.start() + trimmed_by, m.end(), acronym, tail))
     ctx.cache["abbrev_definitions"] = found
     return found
 
@@ -241,16 +244,18 @@ def redefined_abbreviation(ctx):
             continue
         first_offset = occurrences[0][0]
         first_f, first_line, _ = ctx.project.locate(first_offset)
-        for offset, expansion, start, end, as_written in occurrences[1:]:
+        for offset, expansion, start, end, as_written, tail in occurrences[1:]:
             f, line, col = ctx.project.locate(offset)
             shown = _core(acronym, as_written)
+            # A citation or note after the abbreviation stays in its parentheses.
+            short = f"{as_written} ({tail})" if tail else as_written
             yield ctx.finding("ABB001",
                               f"`{shown}` was already introduced at {first_f}:{first_line}",
                               file=f, line=line, col=col,
                               context=f"{expansion} ({shown})",
                               fix=f"Delete this expansion and write just `{shown}`.",
-                              edit=ctx.edit_span(start, end, as_written,
-                                                 f"{expansion} ({as_written}) -> {as_written}"),
+                              edit=ctx.edit_span(start, end, short,
+                                                 f"{expansion} ({as_written}) -> {short}"),
                               data={"acronym": acronym})
 
 
@@ -382,7 +387,7 @@ def inconsistent_expansion(ctx):
         return
     for acronym, occurrences in _definitions(ctx).items():
         variants = {}
-        for offset, expansion, _start, _end, _as_written in occurrences:
+        for offset, expansion, _start, _end, _as_written, _tail in occurrences:
             key = re.sub(r"[^a-z ]", "", expansion.lower()).strip()
             variants.setdefault(key, (offset, expansion))
         if len(variants) < 2:

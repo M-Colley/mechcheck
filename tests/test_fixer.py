@@ -56,6 +56,16 @@ def test_abbreviation_reintroduction_is_collapsed(tmp_path):
     assert "Later the ADS appears again here." in text
 
 
+def test_reintroduction_with_a_citation_keeps_the_citation(tmp_path):
+    body = ("Car Learning to Act (CARLA) is a simulator. The CARLA maps load fast.\n"
+            "Later Car Learning to Act (CARLA; Dosovitskiy et al., 2017) loads them again.")
+    root = build(tmp_path, body)
+    do_fix(root)
+    text = body_of(root)
+    assert text.count("Car Learning to Act (CARLA") == 1
+    assert "Later CARLA (Dosovitskiy et al., 2017) loads them again." in text
+
+
 def test_camelcase_reintroduction_is_collapsed_without_the_words_before_it(tmp_path):
     body = ("Roads come from OpenStreetMap (OSM). The OSM labels are noisy.\n"
             "Later we draw the roads from OpenStreetMap (OSM) again.")
