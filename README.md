@@ -571,6 +571,10 @@ tests/                the Python suite, and the fixtures both engines are checke
 
 ## Status
 
+Python side: 1084 tests passing, and the bibliography verification has been run
+against the live Crossref, OpenAlex and DBLP APIs.
+
+Browser side: 470 checks passing (`node browser/test-engine.mjs`) against the
 Python side: 1088 tests passing, and the bibliography verification has been run
 against the live Crossref, OpenAlex and DBLP APIs.
 
