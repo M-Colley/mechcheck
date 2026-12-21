@@ -5507,9 +5507,8 @@ const TERM_WORD = /(?<![\p{L}\p{N}_-])([A-Za-z]{2,})(?![\p{L}\p{N}_-])/gu;
 const TERM_HYPHENATED = /(?<![\p{L}\p{N}_-])([A-Za-z]{3,})-([A-Za-z]{3,})(?![\p{L}\p{N}_-])/gu;
 
 /* Words that cannot be the noun a compound modifies: "the target size that
-   reaches" uses the compound as a noun. Coordinators (and, or, nor, but, yet)
-   are not listed: they can join two modifiers, as in "task-time or
-   touch-accuracy changes". */
+   reaches" uses the compound as a noun. Coordinators are not listed: they
+   have their own position (see TERM_COORDINATORS). */
 const TERM_FUNCTION_WORDS = new Set(`a about above across after against all along also although am among an any are
   around as at be because been before being below between both by can could did do
   does during each either every for from had has have he her his how if in into is it
@@ -5518,15 +5517,22 @@ const TERM_FUNCTION_WORDS = new Set(`a about above across after against all alon
   towards under unless until upon us via was we were what when where whereas whether
   which while who whom whose will with within without would you your`.split(/\s+/));
 
+/* A coordinator can join two modifiers ("task-time or touch-accuracy
+   changes") or two noun phrases ("one session per user and one practice
+   block"), so a compound before one is neither a modifier nor a noun. */
+const TERM_COORDINATORS = new Set(["and", "but", "nor", "or", "yet"]);
+
 /* English hyphenates a compound that modifies the following noun and leaves
    it open otherwise, so "a real-time system" and "runs in real time" are both
    correct. Only occurrences in the same position can be compared. A compound
    before a function word is a noun ("the target size that ..."), and one
-   before any other word is taken to modify it. */
+   before any other word except a coordinator is taken to modify it. */
 const termPosition = (prose, end) => {
   const m = /^[ \n]*([A-Za-z]{2,})/.exec(prose.slice(end, end + 40));
   if (!m) return null;
-  return TERM_FUNCTION_WORDS.has(m[1].toLowerCase()) ? "function" : "attributive";
+  const word = m[1].toLowerCase();
+  if (TERM_FUNCTION_WORDS.has(word)) return "function";
+  return TERM_COORDINATORS.has(word) ? "coordinated" : "attributive";
 };
 
 rule({ id:"TRM003", title:"One term spelled two ways", cat:"terminology", sev:SEV.info,
@@ -5576,8 +5582,11 @@ rule({ id:"TRM003", title:"One term spelled two ways", cat:"terminology", sev:SE
       if (!closed.length) {
         const hy = `${a}-${b}`, sp = `${a} ${b}`;
         let same = null;
-        for (const place of ["attributive", "function"]) {
-          const h = forms[hy].filter(s => termPosition(prose, s[1]) === place);
+        for (const place of ["attributive", "coordinated", "function"]) {
+          // The hyphen itself marks a modifier, so a hyphenated compound
+          // before a coordinator also counts as one.
+          const places = place === "attributive" ? [place, "coordinated"] : [place];
+          const h = forms[hy].filter(s => places.includes(termPosition(prose, s[1])));
           const o = forms[sp].filter(s => termPosition(prose, s[1]) === place);
           if (h.length && o.length) { same = { [hy]: h, [sp]: o }; break; }
         }

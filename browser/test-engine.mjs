@@ -397,6 +397,13 @@ console.log("\nreal-paper false positives");
         (await fired(doc("The target size is small on the first page. The target-size is large on the next."))).has("TRM003"));
   check("a compound joined to another modifier by or is still a modifier",
         (await fired(doc("We ran task time predictions first. No product predicts task-time or touch-accuracy changes."))).has("TRM003"));
+  check("an open compound before a coordinator is not compared with a modifier",
+        !(await fired(doc("We report per-user results and per-user errors. " +
+                          "Each participant gave one session per user and one practice block."))).has("TRM003"));
+  check("two spellings before a coordinator are still reported",
+        (await fired(doc("We used eye tracking and motion capture. Later we used eye-tracking and motion capture."))).has("TRM003"));
+  check("two spellings before any other word are still reported",
+        (await fired(doc("The eye-tracker logged gaze. The eye tracker logged pupil size."))).has("TRM003"));
   check("a hyphenated word is one word for repeats",
         !(await fired(doc("The rule is opt-in in every format. Most sessions ran in in-person labs. " +
                           "The plug-in in this release is new."))).has("STY003"));

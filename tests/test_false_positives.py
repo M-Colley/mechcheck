@@ -870,6 +870,20 @@ def test_a_compound_used_as_a_noun_is_not_compared_with_one_used_as_a_modifier(t
     assert "TRM003" in fired(check(build(tmp_path, body), only=["TRM003"]))
 
 
+def test_an_open_compound_before_a_coordinator_is_not_compared_with_a_modifier(tmp_path):
+    # "per user" after a noun is a prepositional phrase, and "and" joins it to
+    # the next noun phrase. Only the attributive use takes the hyphen.
+    body = ("We report per-user results and per-user errors. "
+            "Each participant gave one session per user and one practice block.")
+    assert "TRM003" not in fired(check(build(tmp_path, body), only=["TRM003"]))
+    # Two spellings before a coordinator stand in the same position.
+    body = "We used eye tracking and motion capture. Later we used eye-tracking and motion capture."
+    assert "TRM003" in fired(check(build(tmp_path, body), only=["TRM003"]))
+    # So do two spellings before any other word.
+    body = "The eye-tracker logged gaze. The eye tracker logged pupil size."
+    assert "TRM003" in fired(check(build(tmp_path, body), only=["TRM003"]))
+
+
 # --------------------------------------------------------------------------- #
 # STY003: a hyphenated word is one word
 # --------------------------------------------------------------------------- #
