@@ -39,8 +39,10 @@ _DATA_AVAILABILITY = re.compile(
 _BARE_P = re.compile(r"\bp\s*[<>]\s*\.?0*5\b|\bp\s*[<>]\s*0?\.0?5\b", re.IGNORECASE)
 _P_VALUE = re.compile(r"\bp\s*[<=>]\s*0?\.\d+", re.IGNORECASE)
 _TEST_STAT = re.compile(r"\b([Ftχ2]|chi\^?2|U|W|H|Z)\s*(\([^)]{1,30}\))?\s*=\s*[-−]?\d", re.IGNORECASE)
+# Cohen's d may carry the subscript of its variant (d_z, d_s, d_av, d_rm). Without its markup,
+# the subscript follows the d after an underscore, spaces, braces, or Markdown tildes.
 _EFFECT_SIZE = re.compile(
-    r"(\\eta|η|eta)[\^_]?2|\bCohen'?s?\s*d\b|\bd\s*=\s*[-−]?\d|\br\s*=\s*[-−]?[01]?\.\d|"
+    r"(\\eta|η|eta)[\^_]?2|\bCohen'?s?\s*d\b|\bd(?:(?:_|\s+)?[{~]?(?:z|s|av|rm)[}~]?)?\s*=\s*[-−]?\d|\br\s*=\s*[-−]?[01]?\.\d|"
     r"\bomega\^?2|\bpartial\s+eta|\bCramer'?s?\s*V\b|\bodds ratio\b|\bOR\s*=", re.IGNORECASE)
 
 _DEMOGRAPHICS = re.compile(

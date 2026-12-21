@@ -167,6 +167,8 @@ So you know where the gaps are rather than re-testing what is covered:
 
 | | Verified how |
 |---|---|
+| 158 rules, Python | 1090 tests |
+| 158 rules, browser engine | 473 checks in Node, same fixtures |
 | 158 rules, Python | 1084 tests |
 | 158 rules, browser engine | 470 checks in Node, same fixtures |
 | 158 rules, Python | 1088 tests |

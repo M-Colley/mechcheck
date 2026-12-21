@@ -1553,5 +1553,19 @@ console.log("\nfalse positives, November 2026 (the same cases as tests/test_fals
   }
 }
 
+console.log("\nPOL007: Cohen's d with a subscript (the same LaTeX cases as tests/test_false_positives.py)");
+{
+  const enc = new TextEncoder();
+  const doc = body => new Map([["main.tex", enc.encode(
+    "\\documentclass{article}\n\\begin{document}\n" + body + "\n\\end{document}\n")]]);
+  const opts = { profile: "paper", venue: null, verify: false, maxPerRule: 0 };
+  const fired = async body => new Set((await runChecks(doc(body), opts)).findings.map(f => f.rule));
+  for (const effect of ["d\\_z = -2.24", "d\\textsubscript{z} = 0.61", "d_{av} = 0.40", "d\\textsubscript{rm} = 0.52"])
+    check("POL007 reads a subscripted d as an effect size: " + effect,
+          !(await fired("The width fell, t(11) = -7.77, p < .001, " + effect + ".")).has("POL007"));
+  check("POL007 still reports a p without an effect size",
+        (await fired("The width fell, t(11) = -7.77, p < .001, and the labels did not.")).has("POL007"));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
