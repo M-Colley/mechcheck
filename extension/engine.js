@@ -5707,6 +5707,9 @@ const TEST_REPORT = /(?<![A-Za-z\\])(?<kind>\\?chi\s*\^?\s*\{?\s*2\s*\}?|χ\s*\^
 /* Not the p of L_p or eta^2_p, and not the mantissa of 1.8 \times 10^{-5} or 7.6e-7. */
 /* What makes a p a p-value: a test or the word "significant" shortly before it. */
 const TEST_CONTEXT = /(?<![A-Za-z\\])(?:[tFrzWUHQ]\s*[(=]|\\chi|χ)|[Ss]ignifican|[Tt]est|ANOVA|[Rr]egression|[Cc]orrelat|Wilcoxon|Friedman|Kruskal|Mann|Fisher/;
+/* A p-value adjusted for multiple comparisons, named in the words right before it:
+   "Holm p", "Bonferroni-corrected p", "adjusted p". Not "unadjusted p". */
+const ADJUSTED_P = /(?<![A-Za-z])(?:(?:Holm|Bonferroni|Hochberg|Hommel|[SŠ]id[aá]k|Tukey|Benjamini|BH|FDR)(?:[-\s]*(?:adjusted|corrected))?|adjusted)[\s~$]*$/i;
 const ANY_P = /(?<![A-Za-z_^\\])p\s*(?<op>[<>=])\s*(?<p>\d*\.\d+|\d+)(?!\.?\d)(?!\s*(?:\\times|\\cdot|×|[eE][-−+]?\d))/g;
 
 const statKind = text => {
@@ -5774,6 +5777,9 @@ rule({ id:"STA001", title:"Reported p-value does not match the test statistic", 
       // A one-tailed test halves the two-tailed p, and papers do not always
       // say which they ran. Where that would reconcile the two, say nothing.
       if (["t", "r", "z"].includes(kind) && pAgrees(low / 2, high / 2, op, reported)) continue;
+      // A p-value adjusted for multiple comparisons depends on the other
+      // tests of its family, which the statistic beside it cannot show.
+      if (ADJUSTED_P.test(m.groups.gap)) continue;
       let message = `${statDescribe(kind, dfs, m.groups.value)} gives p = ${formatP((low + high) / 2)}, `
                   + `but the paper reports p ${op} ${reported}`;
       if (decisionDiffers(low, high, op, reported, alpha))
