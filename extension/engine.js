@@ -3154,6 +3154,8 @@ rule({ id:"STY008", title:"Mixed British and American spelling", cat:"style", se
       // 'ColorAide' and 'LicenseManager' are names, not spelling choices.
       if (STY_CAMEL_CASE.test(m[0])) continue;
       const word = m[0].toLowerCase();
+      // Also the American plural of 'analysis', so it marks neither variety.
+      if (word === "analyses") continue;
       for (const [stem, [side, alt]] of byStem) {
         if (word.startsWith(stem)) {
           (side === "us" ? us : uk).push([m.index, word, alt]);
