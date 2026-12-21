@@ -4059,7 +4059,7 @@ const DATA_AVAILABILITY = /\b(data\s+(?:and\s+materials\s+)?(?:are|is)?\s*availa
 const BARE_P = /\bp\s*[<>]\s*\.?0*5\b|\bp\s*[<>]\s*0?\.0?5\b/gi;
 const P_VALUE = /\bp\s*[<=>]\s*0?\.\d+/gi;
 const TEST_STAT = /\b([FtχUWHZ]|chi\^?2)\s*(\([^)]{1,30}\))?\s*=\s*[-−]?\d/g;
-const EFFECT_SIZE = /(\\eta|η|eta)[\^_]?2|\bCohen'?s?\s*d\b|\bd\s*=\s*[-−]?\d|\br\s*=\s*[-−]?[01]?\.\d|\bomega\^?2|\bpartial\s+eta|\bCramer'?s?\s*V\b|\bodds ratio\b|\bOR\s*=/i;
+const EFFECT_SIZE = /(\\eta|η|eta)[\^_]?2|\bCohen'?s?\s*d\b|\bd(?:(?:_|\s+)?[{~]?(?:z|s|av|rm)[}~]?)?\s*=\s*[-−]?\d|\br\s*=\s*[-−]?[01]?\.\d|\bomega\^?2|\bpartial\s+eta|\bCramer'?s?\s*V\b|\bodds ratio\b|\bOR\s*=/i;
 const DEMOGRAPHICS = /\b(age[ds]?\b|M\s*=\s*\d|mean age|years old|Jahre alt|gender|women|men|non-?binary)\b/gi;
 
 function venueRequires(ctx, key, ruleId) {

@@ -874,3 +874,30 @@ def test_a_hyphenated_word_is_one_word_for_repeats(tmp_path):
     assert "STY003" not in fired(check(build(tmp_path, body), only=["STY003"]))
     body = "The rule is opt-in, and it runs in in every format."
     assert "STY003" in fired(check(build(tmp_path, body), only=["STY003"]))
+
+
+# --------------------------------------------------------------------------- #
+# POL007: Cohen's d with a subscript is an effect size
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("effect", [
+    BS + "_z = -2.24",
+    BS + "textsubscript{z} = 0.61",
+    "_{av} = 0.40",
+    BS + "textsubscript{rm} = 0.52",
+])
+def test_a_cohens_d_with_a_subscript_is_an_effect_size(tmp_path, effect):
+    root = build(tmp_path, "The width fell, t(11) = -7.77, p < .001, d" + effect + ".")
+    assert "POL007" not in fired(check(root, only=["POL007"]))
+
+
+@pytest.mark.parametrize("effect", ["d_z = -2.24", "d_{z} = -2.24", "*d*~z~ = -2.24"])
+def test_a_cohens_d_with_a_subscript_is_an_effect_size_in_markdown(tmp_path, effect):
+    (tmp_path / "paper.md").write_text(
+        "The width fell (t(11) = -7.77, p < .001, " + effect + ").\n", encoding="utf-8")
+    assert "POL007" not in fired(check(str(tmp_path), only=["POL007"], main="paper.md"))
+
+
+def test_a_p_value_without_an_effect_size_is_still_reported(tmp_path):
+    root = build(tmp_path, "The width fell, t(11) = -7.77, p < .001, and the labels did not.")
+    assert "POL007" in fired(check(root, only=["POL007"]))
