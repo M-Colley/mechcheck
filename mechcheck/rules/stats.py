@@ -8,8 +8,8 @@ mechanical check in the whole tool: no judgement, no threshold, no opinion
 about the research, just whether two numbers in the same sentence describe
 the same result.
 
-Two decisions keep it from crying wolf, and both matter more than the
-arithmetic:
+Three decisions keep it from crying wolf, and all three matter more than
+the arithmetic:
 
 **Rounding is taken seriously.** "t(48) = 2.13" was rounded from somewhere in
 [2.125, 2.135), which gives a range of possible p-values rather than one.
@@ -21,6 +21,12 @@ flagged for being rounded.
 without saying so. Where halving the two-tailed p would make the numbers
 agree, this says nothing: it cannot tell a one-tailed test from a mistake,
 and guessing wrong would accuse somebody of an error they did not make.
+
+**An adjusted p is not recomputed.** In "t(3) = 0.47, Holm p = 1.000" the
+p-value depends on every other test of its family, so the statistic beside
+it cannot reproduce it. Where the words right before the p name a
+correction for multiple comparisons, this says nothing. An "unadjusted p"
+is a raw p-value and is still checked.
 
 The remaining findings are arithmetic. `mechcheck explain STA001` says so.
 """
@@ -54,6 +60,19 @@ _TEST_REPORT = re.compile(r"""
     (?<![A-Za-z_^\\])p\s*(?P<op>[<>=])\s*(?P<p>\d*\.\d+|\d+)
     (?!\.?\d)(?!\s*(?:\\times|\\cdot|\u00d7|[eE][-\u2212+]?\d))
 """, re.VERBOSE)
+
+#: A p-value adjusted for multiple comparisons, named in the words right
+#: before it: "Holm p", "Bonferroni-corrected p", "adjusted p". Not
+#: "unadjusted p", whose letter before "adjusted" fails the lookbehind.
+_ADJUSTED_P = re.compile(r"""
+    (?<![A-Za-z])
+    (?:
+        (?:Holm|Bonferroni|Hochberg|Hommel|[S\u0160]id[a\u00e1]k|Tukey|Benjamini|BH|FDR)
+        (?:[-\s]*(?:adjusted|corrected))?
+      | adjusted
+    )
+    [\s~$]*$
+""", re.VERBOSE | re.IGNORECASE)
 
 #: Any p-value at all, for the impossible-value check. Not the p of L_p or
 #: eta^2_p, and not the mantissa of 1.8 \times 10^{-5} or 7.6e-7.
@@ -158,6 +177,10 @@ def inconsistent_p_value(ctx):
         # A one-tailed test halves the two-tailed p, and papers do not always
         # say which they ran. Where that would reconcile the two, say nothing.
         if kind in ("t", "r", "z") and _agrees(p_low / 2, p_high / 2, op, reported):
+            continue
+        # A p-value adjusted for multiple comparisons depends on the other
+        # tests of its family, which the statistic beside it cannot show.
+        if _ADJUSTED_P.search(m.group("gap")):
             continue
         shown = _describe(kind, dfs, m.group("value"))
         midpoint = (p_low + p_high) / 2

@@ -2709,8 +2709,10 @@ const ABB_COMMON = new Set(["AI","API","CPU","GPU","CSV","PDF","HTML","HTTP","HT
 // Unicode letter and digit in Python. [\p{L}\p{N}_] matches what Python's \w does.
 /* Up to eight words directly before a parenthesised abbreviation. The first
    word may be in lower case, as in "restricted maximum likelihood (REML)".
-   minimalExpansion drops the leading words that give no letter. */
-const ABB_DEF = /(?<![\p{L}\p{N}_-])([A-Za-z][\p{L}\p{N}_-]*(?:[ -][A-Za-z][\p{L}\p{N}_-]*){0,7})\s*\(([A-Z][A-Za-z]{1,9}s?)\)/gu;
+   minimalExpansion drops the leading words that give no letter. The
+   parentheses may go on after a semicolon or comma, as in "Car Learning to
+   Act (CARLA; Dosovitskiy et al., 2017)". That rest is the tail. */
+const ABB_DEF = /(?<![\p{L}\p{N}_-])([A-Za-z][\p{L}\p{N}_-]*(?:[ -][A-Za-z][\p{L}\p{N}_-]*){0,7})\s*\(([A-Z][A-Za-z]{1,9}s?)([;,][^()]*)?\)/gu;
 const ABB_USE = /(?<![\p{L}\p{N}_\\])([A-Z]{2,9})(?:s|es)?(?![\p{L}\p{N}_])/gu;
 /* A Creative Commons licence name: 'CC BY 4.0', 'CC BY-NC-SA' or the SPDX id
    'CC-BY-3.0-IGO'. Its parts name licence terms, which a reader does not need
@@ -2797,7 +2799,7 @@ function abbDefinitions(ctx) {
     if (!found.has(key)) found.set(key, []);
     found.get(key).push({ at: m.index + m[0].lastIndexOf("("), expansion: trim.expansion,
                           start: m.index + trim.trimmed, end: m.index + m[0].length,
-                          asWritten: acronym });
+                          asWritten: acronym, tail: (m[3] || "").replace(/^[;,]/, "").trim() });
   }
   ctx.cache.abb = found;
   return found;
@@ -2821,11 +2823,13 @@ rule({ id:"ABB001", title:"Abbreviation introduced more than once", cat:"languag
       const first = ctx.project.locate(occ[0].at);
       for (const o of occ.slice(1)) {
         const shown = abbCore(acronym, o.asWritten);
+        // A citation or note after the abbreviation stays in its parentheses.
+        const short = o.tail ? `${o.asWritten} (${o.tail})` : o.asWritten;
         ctx.add("ABB001", `\`${shown}\` was already introduced at ${first.file}:${first.line}`,
           { at: o.at, context: `${o.expansion} (${shown})`,
             fix: `Delete this expansion and write just \`${shown}\`.`,
-            edit: ctx.editSpan(o.start, o.end, o.asWritten,
-                               `${o.expansion} (${o.asWritten}) -> ${o.asWritten}`) });
+            edit: ctx.editSpan(o.start, o.end, short,
+                               `${o.expansion} (${o.asWritten}) -> ${short}`) });
       }
     }}});
 
@@ -2966,7 +2970,7 @@ const STY_FIG_LONG_RE = /(?<![\p{L}\p{N}_])Figures?(?![\p{L}\p{N}_])/gu;
 const STY_FIG_SHORT_RE = /(?<![\p{L}\p{N}_])Figs?\./gu;
 const STY_COMMA_RE = /(?<![\p{L}\p{N}_])(e\.g\.|i\.e\.|cf\.|et al\.)(?![,)\\])\s/gu;
 const STY_SENTENCE_RE = /[^.!?]+(?:[.!?]|$)/g;
-const STY_MID_SENTENCE_END_RE = /[.!?:;}\]%\\,-]$|\\[)\]]$/;
+const STY_MID_SENTENCE_END_RE = /[.!?:;}\]%\\,-]$|\\[)\]]$|[.!?](?:\\rq){1,2}$/;
 const STY_MID_SENTENCE_CMD_RE = /\\(item|end|begin|section|subsection|subsubsection|chapter|paragraph|caption|label)/;
 const STY_PERCENT_RE = /\d\s*%(?!\s*mechcheck)/;
 /* German articles repeat by grammar: "Die Personen, die die Aufgabe gelöst haben". */
@@ -5707,6 +5711,9 @@ const TEST_REPORT = /(?<![A-Za-z\\])(?<kind>\\?chi\s*\^?\s*\{?\s*2\s*\}?|χ\s*\^
 /* Not the p of L_p or eta^2_p, and not the mantissa of 1.8 \times 10^{-5} or 7.6e-7. */
 /* What makes a p a p-value: a test or the word "significant" shortly before it. */
 const TEST_CONTEXT = /(?<![A-Za-z\\])(?:[tFrzWUHQ]\s*[(=]|\\chi|χ)|[Ss]ignifican|[Tt]est|ANOVA|[Rr]egression|[Cc]orrelat|Wilcoxon|Friedman|Kruskal|Mann|Fisher/;
+/* A p-value adjusted for multiple comparisons, named in the words right before it:
+   "Holm p", "Bonferroni-corrected p", "adjusted p". Not "unadjusted p". */
+const ADJUSTED_P = /(?<![A-Za-z])(?:(?:Holm|Bonferroni|Hochberg|Hommel|[SŠ]id[aá]k|Tukey|Benjamini|BH|FDR)(?:[-\s]*(?:adjusted|corrected))?|adjusted)[\s~$]*$/i;
 const ANY_P = /(?<![A-Za-z_^\\])p\s*(?<op>[<>=])\s*(?<p>\d*\.\d+|\d+)(?!\.?\d)(?!\s*(?:\\times|\\cdot|×|[eE][-−+]?\d))/g;
 
 const statKind = text => {
@@ -5774,6 +5781,9 @@ rule({ id:"STA001", title:"Reported p-value does not match the test statistic", 
       // A one-tailed test halves the two-tailed p, and papers do not always
       // say which they ran. Where that would reconcile the two, say nothing.
       if (["t", "r", "z"].includes(kind) && pAgrees(low / 2, high / 2, op, reported)) continue;
+      // A p-value adjusted for multiple comparisons depends on the other
+      // tests of its family, which the statistic beside it cannot show.
+      if (ADJUSTED_P.test(m.groups.gap)) continue;
       let message = `${statDescribe(kind, dfs, m.groups.value)} gives p = ${formatP((low + high) / 2)}, `
                   + `but the paper reports p ${op} ${reported}`;
       if (decisionDiffers(low, high, op, reported, alpha))

@@ -356,6 +356,17 @@ console.log("\nreal-paper false positives");
         !(await fired(doc("Roads come from OpenStreetMap (OSM). OSM labels are noisy."))).has("ABB004"));
   check("a CamelCase term among other words introduces its abbreviation",
         !(await fired(doc("The pipeline runs on GitHub Actions (GHA). GHA is free for public projects."))).has("ABB004"));
+  // ABB004 and ABB001: a citation after the abbreviation inside its parentheses.
+  check("a citation inside the parentheses still introduces the abbreviation",
+        !(await fired(doc("The simulator Car Learning to Act (CARLA; Dosovitskiy et al., 2017) loads " +
+                          "the maps. CARLA renders them."))).has("ABB004"));
+  {
+    const again = (await runChecks(doc("Car Learning to Act (CARLA) is a simulator. The CARLA maps load fast. " +
+                                       "Later Car Learning to Act (CARLA; Dosovitskiy et al., 2017) loads them again."),
+                                   opts)).findings.filter(f => f.rule === "ABB001");
+    check("a reintroduction with a citation keeps the citation",
+          again.length === 1 && again[0].edit && again[0].edit.replacement === "CARLA (Dosovitskiy et al., 2017)");
+  }
   check("initials that the parts do not spell are still reported",
         (await fired(doc("Roads come from OpenStreetMap (MSO). MSO labels are noisy."))).has("ABB004"));
 
@@ -1008,6 +1019,16 @@ console.log("\nrecomputing a reported p (the same cases as tests/test_stats.py)"
           .message.includes("changes whether the result is significant"));
   check("STA001 does not call a one-tailed p an error",
         !(await fired("One-tailed, t(48) = 2.13, p = .019.")).has("STA001"));
+  for (const body of [
+    "It did not hold, t(3) = 0.47, Holm p = 1.000.",
+    "It held, t(48) = 2.13, Holm-adjusted p = .19.",
+    "There was an effect, F(2, 46) = 4.71, Bonferroni-corrected p = .084.",
+    "It held, t(48) = 2.13, adjusted p = .19.",
+    "It held, $t(48) = 2.13$, Holm-adjusted $p = .19$.",
+  ]) check("STA001 does not recompute an adjusted p: " + body.slice(0, 34),
+           !(await fired(body)).has("STA001"));
+  check("STA001 still checks an unadjusted p",
+        (await fired("It held, t(48) = 2.13, unadjusted p = .0038, Holm p = .011.")).has("STA001"));
   check("STA001 gives F no one-tailed allowance",
         (await fired("It held, F(2, 46) = 4.71, p = .0069.")).has("STA001"));
   check("STA001 needs degrees of freedom",
@@ -1403,6 +1424,13 @@ console.log("\nfalse positives, November 2026 (the same cases as tests/test_fals
   const doc = body => `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`;
   const run = async (files, o = {}) => runChecks(files, { profile: "paper", verify: false, maxPerRule: 0, ...o });
   const rules = async (files, o) => new Set((await run(files, o)).findings.map(f => f.rule));
+
+  for (const ending of [".\\rq\\rq", "?\\rq", "!\\rq\\rq", "\\rq\\rq"]) {
+    const open = ending.endsWith("\\rq\\rq") ? "\\lq\\lq" : "\\lq";
+    const body = "The label reads " + open + " Example" + ending + "\n\nNext paragraph.";
+    const found = await rules(project({ "main.tex": doc(body) }));
+    check("STY013 closing quotation " + ending, found.has("STY013") === (ending === "\\rq\\rq"));
+  }
 
   // STY003: maths between two words is text the reader sees (#3)
   check("STY003 words either side of maths are not a repeat",

@@ -575,6 +575,14 @@ Python side: 1090 tests passing, and the bibliography verification has been run
 against the live Crossref, OpenAlex and DBLP APIs.
 
 Browser side: 473 checks passing (`node browser/test-engine.mjs`) against the
+Python side: 1084 tests passing, and the bibliography verification has been run
+against the live Crossref, OpenAlex and DBLP APIs.
+
+Browser side: 470 checks passing (`node browser/test-engine.mjs`) against the
+Python side: 1088 tests passing, and the bibliography verification has been run
+against the live Crossref, OpenAlex and DBLP APIs.
+
+Browser side: 474 checks passing (`node browser/test-engine.mjs`) against the
 same fixtures as the Python suite — including the assertion that both engines
 produce exactly the same findings on the self-test document, and that both
 readers of `mechcheck.yaml` agree on this repository's own configuration.
