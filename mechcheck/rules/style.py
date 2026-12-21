@@ -250,6 +250,7 @@ _EG_IE_RE = re.compile(r"(?<![\w])(e\.g\.|i\.e\.|cf\.|et al\.)(?![,)\\])\s")
 _SENTENCE_CHUNK_RE = re.compile(r"[^.!?]+(?:[.!?]|\Z)")
 _MID_SENTENCE_SKIP_RE = re.compile(
     r"\\(item|end|begin|section|subsection|subsubsection|chapter|paragraph|caption|label|]|\))"
+    r"|[.!?](?:\\rq){1,2}$"
 )
 _LOWER_END_RE = re.compile(r"[a-z]\s*$")
 _UNESCAPED_PCT_RE = re.compile(r"\d\s*%(?!\s*mechcheck)")
