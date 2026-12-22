@@ -390,6 +390,13 @@ console.log("\nreal-paper false positives");
         !(await fired(doc("The colour of each label stays fixed. ColorAide converts the colour of each button."))).has("STY008"));
   check("a mixed spelling is still reported",
         (await fired(doc("The colour of each label stays fixed. The color of each button changes."))).has("STY008"));
+  check("the plural noun analyses is not a British spelling",
+        !(await fired(doc("We analyze the data with a t-test. The analyses show an effect."))).has("STY008") &&
+        !(await fired(doc("We analyze the data. ANALYSES were planned. Analyses were run."))).has("STY008"));
+  check("the plural noun analyses is not an American spelling",
+        !(await fired(doc("We analyse behaviour. The analyses show an effect."))).has("STY008"));
+  check("the verb analyse in an American text is still reported",
+        (await fired(doc("We analyze the color data. The analyses use the labels that we analyse."))).has("STY008"));
   check("a compound used as a noun is not compared with one used as a modifier",
         !(await fired(doc("Each action states the tap target size that reaches the required hit rate. " +
                           "The three target-size rules merge into one action per element."))).has("TRM003"));

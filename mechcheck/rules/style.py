@@ -342,6 +342,9 @@ def mixed_spelling(ctx):
         if _CAMEL_CASE.search(m.group(0)):
             continue
         w = m.group(0).lower()
+        # Also the American plural of 'analysis', so it marks neither variety.
+        if w == "analyses":
+            continue
         if w.startswith("fulfill"):
             us_hits.append((12, m.start(), w, "fulfil"))
         elif w.startswith("fulfil"):

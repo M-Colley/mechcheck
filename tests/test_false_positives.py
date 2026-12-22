@@ -859,6 +859,21 @@ def test_a_camel_case_name_is_not_a_spelling_choice(tmp_path):
     assert "STY008" in fired(check(build(tmp_path, body), only=["STY008"]))
 
 
+@pytest.mark.parametrize("body", [
+    "We analyze the data with a t-test. The analyses show an effect.",
+    "We analyze the data. ANALYSES were planned. Analyses were run.",
+    "We analyse behaviour. The analyses show an effect.",
+])
+def test_the_plural_noun_analyses_is_not_a_spelling_choice(tmp_path, body):
+    assert "STY008" not in fired(check(build(tmp_path, body), only=["STY008"]))
+
+
+def test_the_verb_analyse_in_an_american_text_is_still_reported(tmp_path):
+    body = "We analyze the color data. The analyses use the labels that we analyse."
+    reported = check(build(tmp_path, body), only=["STY008"]).findings
+    assert [f.message.split("'")[1] for f in reported] == ["analyse"]
+
+
 def test_a_compound_used_as_a_noun_is_not_compared_with_one_used_as_a_modifier(tmp_path):
     body = ("Each action states the tap target size that reaches the required hit rate. "
             "The three target-size rules merge into one action per element.")
