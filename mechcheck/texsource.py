@@ -29,7 +29,8 @@ VERBATIM_ENVS = {
 MATH_ENVS = {
     "equation", "equation*", "align", "align*", "alignat", "alignat*", "gather",
     "gather*", "multline", "multline*", "flalign", "flalign*", "eqnarray",
-    "eqnarray*", "displaymath", "math", "split", "IEEEeqnarray", "dmath",
+    "eqnarray*", "displaymath", "math", "split", "IEEEeqnarray", "IEEEeqnarray*",
+    "dmath",
 }
 
 FLOAT_ENVS = {"figure", "figure*", "table", "table*", "wrapfigure",

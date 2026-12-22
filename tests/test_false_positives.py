@@ -936,3 +936,62 @@ def test_a_cohens_d_with_a_subscript_is_an_effect_size_in_markdown(tmp_path, eff
 def test_a_p_value_without_an_effect_size_is_still_reported(tmp_path):
     root = build(tmp_path, "The width fell, t(11) = -7.77, p < .001, and the labels did not.")
     assert "POL007" in fired(check(root, only=["POL007"]))
+
+
+# --------------------------------------------------------------------------- #
+# STY002: nested AMS, mathtools, IEEE, and tabularray row separators
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize("body", [
+    BS + "begin{equation}" + BS + "begin{aligned} a &= b " + BS + BS + " &+ c " + BS + "end{aligned}" + BS + "end{equation}",
+    BS + "begin{equation}" + BS + "begin{gathered} a = 1 " + BS + BS + " b = 2 " + BS + "end{gathered}" + BS + "end{equation}",
+    BS + "begin{alignat}{2} a &= b " + BS + BS + " c &= d " + BS + "end{alignat}",
+    BS + "begin{equation}" + BS + "begin{vmatrix} a & b " + BS + BS + " c & d " + BS + "end{vmatrix}" + BS + "end{equation}",
+    BS + "begin{IEEEeqnarray*}{rCl} a &=& b " + BS + BS + " c &=& d " + BS + "end{IEEEeqnarray*}",
+    BS + "begin{tblr}{ll} a & b " + BS + BS + " c & d " + BS + "end{tblr}",
+])
+def test_sty002_allows_row_separators_in_math_and_tabularray_envs(tmp_path, body):
+    assert "STY002" not in fired(check(build(tmp_path, body), only=["STY002"]))
+
+
+def test_sty002_still_reports_forced_linebreak_in_prose(tmp_path):
+    body = "First line of running text " + BS + BS + " second line."
+    assert "STY002" in fired(check(build(tmp_path, body), only=["STY002"]))
+
+
+# --------------------------------------------------------------------------- #
+# STY012: headings and paragraph breaks do not merge into the next sentence
+# --------------------------------------------------------------------------- #
+
+def test_sty012_does_not_merge_subsection_heading_into_opening_sentence(tmp_path):
+    opening = " ".join(["word"] * 40) + "."
+    body = BS + "subsection{Swappable Eight-Task Benchmark and Component Registry}\n\n" + opening
+    assert "STY012" not in fired(check(build(tmp_path, body), only=["STY012"]))
+
+
+def test_sty012_does_not_merge_across_blank_line_paragraph_break(tmp_path):
+    p1 = "Our architecture includes four distinct evaluation modules:"
+    p2 = " ".join(["word"] * 40) + "."
+    assert "STY012" not in fired(check(build(tmp_path, p1 + "\n\n" + p2), only=["STY012"]))
+
+
+def test_sty012_still_reports_a_genuinely_long_sentence_after_heading(tmp_path):
+    opening = " ".join(["word"] * 48) + "."
+    body = BS + "subsection{Method}\n\n" + opening
+    assert "STY012" in fired(check(build(tmp_path, body), only=["STY012"]))
+
+
+# --------------------------------------------------------------------------- #
+# TRM003: inline code and escaped-underscore identifiers are not open prose
+# --------------------------------------------------------------------------- #
+
+def test_trm003_ignores_inline_code_and_escaped_underscore_identifiers(tmp_path):
+    body = ("We adapt GeoSem-BEV as " + BS + "texttt{geosem" + BS + "_bev} and evaluate "
+            + BS + "texttt{geosem" + BS + "_bev} on zero-coverage routes. "
+            "Bare geosem" + BS + "_bev tokens also remain identifiers.")
+    assert "TRM003" not in fired(check(build(tmp_path, body), only=["TRM003"]))
+
+
+def test_trm003_still_reports_mixed_prose_hyphenation(tmp_path):
+    body = "We adapt GeoSem-BEV on urban routes. We also evaluate GeoSem BEV on rural routes."
+    assert "TRM003" in fired(check(build(tmp_path, body), only=["TRM003"]))
