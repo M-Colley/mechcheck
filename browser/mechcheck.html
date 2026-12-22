@@ -283,7 +283,7 @@ function endOf(env) {
   const re = END_OF.get(env); re.lastIndex = 0; return re;
 }
 const MATH_ENVS = ["equation","equation*","align","align*","alignat","alignat*","gather","gather*",
-  "multline","multline*","flalign","flalign*","eqnarray","eqnarray*","displaymath","math","split","IEEEeqnarray","dmath"];
+  "multline","multline*","flalign","flalign*","eqnarray","eqnarray*","displaymath","math","split","IEEEeqnarray","IEEEeqnarray*","dmath"];
 const FLOAT_ENVS = ["figure","figure*","table","table*","wrapfigure","sidewaysfigure","sidewaystable",
   "listing","algorithm","algorithm*"];
 const NON_PROSE_COMMANDS = ["label","ref","cref","Cref","autoref","eqref","pageref","vref","cite","citep",
@@ -3311,10 +3311,12 @@ rule({ id:"STY002", title:"Forced line break in running text", cat:"style", sev:
   why:"A double backslash inside a paragraph breaks the line mid-sentence and leaves the previous line unjustified; it is almost always a leftover from editing.",
   fix:"Delete it and let LaTeX break the paragraph, or start a new paragraph with a blank line.",
   run(ctx){ const p = ctx.project, protectedSpans = [];
-    for (const env of ["tabular","tabular*","tabularx","longtable","tabu","array","matrix","pmatrix","bmatrix",
-      "align","align*","gather","gather*","eqnarray","eqnarray*","cases","split","multline","multline*",
-      "flalign","flalign*","IEEEeqnarray","tikzpicture","verse","titlepage","center","flushleft","flushright",
-      "minipage","algorithmic","lstlisting","abstract","addmargin"])
+    for (const env of ["tabular","tabular*","tabularx","longtable","tabu","tblr","longtblr","talltblr",
+      "array","matrix","pmatrix","bmatrix","Bmatrix","vmatrix","Vmatrix","smallmatrix","subarray",
+      "align","align*","aligned","alignat","alignat*","alignedat","gather","gather*","gathered",
+      "eqnarray","eqnarray*","cases","cases*","dcases","dcases*","rcases","rcases*","split",
+      "multline","multline*","flalign","flalign*","IEEEeqnarray","IEEEeqnarray*","tikzpicture","verse",
+      "titlepage","center","flushleft","flushright","minipage","algorithmic","lstlisting","abstract","addmargin"])
       for (const e of p.environments(env)) protectedSpans.push([e.start, e.end]);
     for (const name of ["author","title","affiliation","address","date","thanks","makecell","shortstack",
       "parbox","caption","institute","email"])
@@ -3460,15 +3462,29 @@ rule({ id:"STY012", title:"Very long sentence", cat:"style", sev:SEV.info,
   why:"Sentences beyond roughly 45 words are where a second-language reader loses the thread; the count is objective even though the fix is editorial.",
   fix:"Split it at the first 'and' or 'which'.",
   run(ctx){ const limit = ctx.config.option("STY012", "max_words", 45);
-    // One pass, sentence by sentence. /[^.!?]{40,}[.!?]/ was retried from every
-    // position of a long tail with no full stop: 36 s for an appendix table.
-    STY_SENTENCE_RE.lastIndex = 0; let m;
-    while ((m = STY_SENTENCE_RE.exec(ctx.project.prose)) !== null) {
-      if (m[0].length <= 40 || !/[.!?]$/.test(m[0])) continue;
-      const words = m[0].trim().split(/\s+/).filter(Boolean);
-      if (words.length <= limit) continue;
-      ctx.add("STY012", `sentence of ${words.length} words (limit ${limit})`,
-        { at: m.index, context: words.slice(0, 12).join(" ") + " …" });
+    const prose = ctx.project.prose, n = prose.length;
+    const cuts = new Set([0, n]);
+    const paraRe = /\n[ \t]*\n/g;
+    let pm; while ((pm = paraRe.exec(prose)) !== null) { cuts.add(pm.index); cuts.add(pm.index + pm[0].length); }
+    for (const c of ctx.project.anyCommands(["part","chapter","section","subsection","subsubsection",
+      "paragraph","subparagraph","title","caption","subcaption","Description"], 1)) {
+      cuts.add(c.start); cuts.add(c.end);
+    }
+    for (const c of ctx.project.commands("item", 0)) cuts.add(c.start);
+    const ordered = [...cuts].filter(pos => pos >= 0 && pos <= n).sort((a, b) => a - b);
+    // One pass, sentence by sentence, within each heading/paragraph block.
+    for (let bi = 0; bi + 1 < ordered.length; bi++) {
+      const a = ordered[bi], b = ordered[bi + 1];
+      if (a >= b) continue;
+      const slice = prose.slice(a, b);
+      STY_SENTENCE_RE.lastIndex = 0; let m;
+      while ((m = STY_SENTENCE_RE.exec(slice)) !== null) {
+        if (m[0].length <= 40 || !/[.!?]$/.test(m[0])) continue;
+        const words = m[0].trim().split(/\s+/).filter(Boolean);
+        if (words.length <= limit) continue;
+        ctx.add("STY012", `sentence of ${words.length} words (limit ${limit})`,
+          { at: a + m.index, context: words.slice(0, 12).join(" ") + " …" });
+      }
     }}});
 
 rule({ id:"STY013", title:"Paragraph break inside a sentence", cat:"style", sev:SEV.warn,
@@ -5540,9 +5556,12 @@ const termPosition = (prose, end) => {
 rule({ id:"TRM003", title:"One term spelled two ways", cat:"terminology", sev:SEV.info,
   why:"'eye-tracking' and 'eye tracking' in one document is the commonest inconsistency in a thesis and the easiest to miss, because both readings are correct English and the eye supplies whichever it expects.",
   fix:"Choose one spelling. Hyphenate it consistently, or close it up consistently.",
-  run(ctx){ const prose = ctx.project.prose;
+  run(ctx){ const prose = ctx.project.prose, rawText = ctx.project.text;
+    const codeSpans = ctx.project.anyCommands(["texttt","code","path"], 1).map(c => [c.start, c.end]);
+    const inCode = (s, e) => codeSpans.some(([a, b]) => a <= s && e <= b);
     const words = [...prose.matchAll(TERM_WORD)]
-      .map(m => ({ start: m.index, end: m.index + m[1].length, text: m[1].toLowerCase() }));
+      .map(m => ({ start: m.index, end: m.index + m[1].length, text: m[1].toLowerCase() }))
+      .filter(w => !inCode(w.start, w.end));
     const positions = new Map();
     for (const w of words) {
       if (!positions.has(w.text)) positions.set(w.text, []);
@@ -5550,17 +5569,21 @@ rule({ id:"TRM003", title:"One term spelled two ways", cat:"terminology", sev:SE
     }
     const hyphen = new Map();
     for (const m of prose.matchAll(TERM_HYPHENATED)) {
+      if (inCode(m.index, m.index + m[0].length)) continue;
       const key = m[1].toLowerCase() + " " + m[2].toLowerCase();
       if (!hyphen.has(key)) hyphen.set(key, []);
       hyphen.get(key).push([m.index, m.index + m[0].length]);
     }
     // Adjacent words with nothing but an ordinary gap between them, bounded
     // for the same reason the phrase gap is: masked markup is spaces.
+    // An escaped underscore (`\_`) masks to two spaces in prose, so reject
+    // snake_case identifiers by checking the underlying text too.
     const gap = new RegExp("^(?:[ \\t]{1,2}|[ \\t]*\\n[ \\t]*)$");
     const open = new Map();
     for (let i = 0; i + 1 < words.length; i++) {
       const a = words[i], b = words[i + 1];
       if (a.text.length < 3 || b.text.length < 3 || !gap.test(prose.slice(a.end, b.start))) continue;
+      if (rawText.slice(a.end, b.start).includes("_")) continue;
       const key = a.text + " " + b.text;
       if (!open.has(key)) open.set(key, []);
       open.get(key).push([a.start, b.end]);

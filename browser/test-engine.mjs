@@ -1574,5 +1574,39 @@ console.log("\nPOL007: Cohen's d with a subscript (the same LaTeX cases as tests
         (await fired("The width fell, t(11) = -7.77, p < .001, and the labels did not.")).has("POL007"));
 }
 
+console.log("\nSTY002, STY012, TRM003: LaTeX false positives (same cases as tests/test_false_positives.py)");
+{
+  const enc = new TextEncoder();
+  const doc = body => new Map([["main.tex", enc.encode(
+    "\\documentclass{article}\n\\begin{document}\n" + body + "\n\\end{document}\n")]]);
+  const opts = { profile: "paper", venue: null, verify: false, maxPerRule: 0 };
+  const fired = async body => new Set((await runChecks(doc(body), opts)).findings.map(f => f.rule));
+  for (const body of [
+    "\\begin{equation}\\begin{aligned} a &= b \\\\ &+ c \\end{aligned}\\end{equation}",
+    "\\begin{equation}\\begin{gathered} a = 1 \\\\ b = 2 \\end{gathered}\\end{equation}",
+    "\\begin{alignat}{2} a &= b \\\\ c &= d \\end{alignat}",
+    "\\begin{equation}\\begin{vmatrix} a & b \\\\ c & d \\end{vmatrix}\\end{equation}",
+    "\\begin{IEEEeqnarray*}{rCl} a &=& b \\\\ c &=& d \\end{IEEEeqnarray*}",
+    "\\begin{tblr}{ll} a & b \\\\ c & d \\end{tblr}",
+  ])
+    check("STY002 allows row separator in " + body.slice(0, 32), !(await fired(body)).has("STY002"));
+  check("STY002 still reports forced line break in prose",
+        (await fired("First line of running text \\\\ second line.")).has("STY002"));
+
+  const forty = Array(40).fill("word").join(" ") + ".";
+  const fortyEight = Array(48).fill("word").join(" ") + ".";
+  check("STY012 does not merge subsection heading into opening sentence",
+        !(await fired("\\subsection{Swappable Eight-Task Benchmark and Component Registry}\n\n" + forty)).has("STY012"));
+  check("STY012 does not merge across blank-line paragraph break",
+        !(await fired("Our architecture includes four distinct evaluation modules:\n\n" + forty)).has("STY012"));
+  check("STY012 still reports a genuinely long sentence after a heading",
+        (await fired("\\subsection{Method}\n\n" + fortyEight)).has("STY012"));
+
+  check("TRM003 ignores inline code and escaped-underscore identifiers",
+        !(await fired("We adapt GeoSem-BEV as \\texttt{geosem\\_bev} and evaluate \\texttt{geosem\\_bev} on routes. Bare geosem\\_bev stays code.")).has("TRM003"));
+  check("TRM003 still reports mixed prose hyphenation",
+        (await fired("We adapt GeoSem-BEV on urban routes. We also evaluate GeoSem BEV on rural routes.")).has("TRM003"));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

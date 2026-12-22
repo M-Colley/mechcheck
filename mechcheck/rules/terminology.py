@@ -345,23 +345,34 @@ def _position(prose: str, end: int) -> str | None:
       formats=ALL_FORMATS)
 def mixed_hyphenation(ctx):
     prose = ctx.project.prose
+    code_spans = (
+        [(c.start, c.end) for c in ctx.project.any_commands(("texttt", "code", "path"), 1)]
+        if ctx.project.format == "tex" else []
+    )
+    in_code = (lambda s, e: any(a <= s and e <= b for a, b in code_spans)) if code_spans else (lambda _s, _e: False)
+    raw_text = ctx.project.text if ctx.project.format == "tex" else ctx.project.source
+
     words = _words(ctx)
-    lowered = [(s, e, t.lower()) for s, e, t in words]
+    lowered = [(s, e, t.lower()) for s, e, t in words if not in_code(s, e)]
     word_positions: dict = defaultdict(list)
     for start, end, text in lowered:
         word_positions[text].append((start, end))
 
     hyphenated: dict = defaultdict(list)
     for m in _HYPHENATED.finditer(prose):
+        if in_code(m.start(), m.end()):
+            continue
         hyphenated[(m.group(1).lower(), m.group(2).lower())].append((m.start(), m.end()))
 
     # Adjacent words with nothing but an ordinary gap between them: the open
     # form. The gap is bounded for the same reason the phrase gap is -- masked
     # markup is spaces, and two words either side of it are not a compound.
+    # An escaped underscore (`\_`) masks to two spaces in prose, so reject
+    # snake_case identifiers by checking the underlying text too.
     gap = re.compile(r"(?:[ \t]{1,2}|[ \t]*\n[ \t]*)\Z")
     open_form: dict = defaultdict(list)
     for (s1, e1, w1), (s2, e2, w2) in zip(lowered, lowered[1:]):
-        if len(w1) < 3 or len(w2) < 3 or not gap.match(prose[e1:s2]):
+        if len(w1) < 3 or len(w2) < 3 or not gap.match(prose[e1:s2]) or "_" in raw_text[e1:s2]:
             continue
         open_form[(w1, w2)].append((s1, e2))
 

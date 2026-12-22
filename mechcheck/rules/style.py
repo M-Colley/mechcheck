@@ -9,6 +9,7 @@ mandatory.
 from __future__ import annotations
 
 import re
+from itertools import pairwise
 
 from mechcheck.model import ALL_FORMATS, Category, Severity, rule
 
@@ -182,10 +183,13 @@ def forced_linebreak_in_prose(ctx):
     text = ctx.project.text
     # Positions inside environments where \\ is the correct row separator.
     protected = []
-    for env in ("tabular", "tabular*", "tabularx", "longtable", "tabu", "array", "matrix",
-                "pmatrix", "bmatrix", "align", "align*", "gather", "gather*", "eqnarray",
-                "eqnarray*", "cases", "split", "multline", "multline*", "flalign", "flalign*",
-                "IEEEeqnarray", "tikzpicture", "verse", "addmargin", "titlepage", "center",
+    for env in ("tabular", "tabular*", "tabularx", "longtable", "tabu", "tblr", "longtblr",
+                "talltblr", "array", "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix",
+                "Vmatrix", "smallmatrix", "subarray", "align", "align*", "aligned", "alignat",
+                "alignat*", "alignedat", "gather", "gather*", "gathered", "eqnarray",
+                "eqnarray*", "cases", "cases*", "dcases", "dcases*", "rcases", "rcases*",
+                "split", "multline", "multline*", "flalign", "flalign*", "IEEEeqnarray",
+                "IEEEeqnarray*", "tikzpicture", "verse", "addmargin", "titlepage", "center",
                 "flushleft", "flushright", "minipage", "algorithmic", "lstlisting", "abstract"):
         for e in ctx.project.environments(env):
             protected.append((e.start, e.end))
@@ -409,6 +413,32 @@ def eg_ie_comma(ctx):
                           fix=f"Write '{m.group(1)},' or add \\ after the period to fix the spacing.")
 
 
+_PARAGRAPH_BREAK_RE = re.compile(r"\n[ \t]*\n")
+_SENTENCE_BREAK_CMDS = (
+    "part", "chapter", "section", "subsection", "subsubsection",
+    "paragraph", "subparagraph", "title", "caption", "subcaption", "Description",
+)
+
+
+def _sentence_blocks(ctx) -> list:
+    """Spans of ``prose`` that a sentence cannot cross."""
+    prose = ctx.project.prose
+    if ctx.project.format != "tex":
+        return ctx.project.blocks()
+    n = len(prose)
+    cuts = {0, n}
+    for m in _PARAGRAPH_BREAK_RE.finditer(prose):
+        cuts.add(m.start())
+        cuts.add(m.end())
+    for c in ctx.project.any_commands(_SENTENCE_BREAK_CMDS, 1):
+        cuts.add(c.start)
+        cuts.add(c.end)
+    for c in ctx.project.commands("item", 0):
+        cuts.add(c.start)
+    ordered = sorted(pos for pos in cuts if 0 <= pos <= n)
+    return [(a, b) for a, b in pairwise(ordered) if a < b]
+
+
 @rule("STY012", "Very long sentence", Category.STYLE, Severity.INFO,
       rationale="Sentences beyond roughly 45 words are where a second-language reader loses the thread; the count is objective even though the fix is editorial.",
       fix="Split it at the first 'and' or 'which'.",
@@ -418,8 +448,9 @@ def long_sentence(ctx):
     prose = ctx.project.prose
     # One pass, sentence by sentence. "[^.!?]{40,}[.!?]" was retried from every
     # position of a long tail with no full stop -- 43 s for a listing appendix.
-    # A Markdown heading or list item without a full stop ends at its block.
-    chunks = (m for a, b in ctx.project.blocks() for m in _SENTENCE_CHUNK_RE.finditer(prose, a, b))
+    # Headings, list items, captions and paragraph breaks do not run into the
+    # sentence that follows them.
+    chunks = (m for a, b in _sentence_blocks(ctx) for m in _SENTENCE_CHUNK_RE.finditer(prose, a, b))
     for m in chunks:
         chunk = m.group(0)
         if len(chunk) <= 40 or chunk[-1] not in ".!?":
